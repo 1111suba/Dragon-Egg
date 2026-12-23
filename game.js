@@ -14,6 +14,9 @@
   const bestVal = document.getElementById("bestVal");
   const waveVal = document.getElementById("waveVal");
   const eggBar = document.getElementById("eggBar");
+  const eggPct = document.getElementById("eggPct");
+  const hatchBar = document.getElementById("hatchBar");
+  const hatchPct = document.getElementById("hatchPct");
   const muteBtn = document.getElementById("muteBtn");
   const pauseBtn = document.getElementById("pauseBtn");
   const startOverlay = document.getElementById("startOverlay");
@@ -152,6 +155,8 @@
       r: 26,
       hp: 100,
       maxHp: 100,
+      hatch: 0,
+      hatchedCount: 0,
       hitFlash: 0,
       wobble: 0
     };
@@ -184,6 +189,7 @@
     waveVal.textContent = String(wave);
     const pct = Math.max(0, Math.min(100, (egg.hp / egg.maxHp) * 100));
     eggBar.style.width = `${pct}%`;
+    eggPct.textContent = `${Math.round(pct)}%`;
     if (pct < 35) {
       eggBar.style.background = "linear-gradient(90deg, #ff2e4c, #ff6b4a)";
     } else if (pct < 65) {
@@ -191,6 +197,9 @@
     } else {
       eggBar.style.background = "linear-gradient(90deg, #ff8c32, #ffd166)";
     }
+    const hPct = Math.max(0, Math.min(100, egg.hatch));
+    hatchBar.style.width = `${hPct}%`;
+    hatchPct.textContent = `${Math.floor(hPct)}%`;
   }
 
   function addPopup(x, y, text, color = "#ffd166") {
@@ -435,6 +444,25 @@
     if (egg.hitFlash > 0) egg.hitFlash -= dt;
     if (egg.wobble > 0) egg.wobble = Math.max(0, egg.wobble - dt * 4);
 
+    // Steady hatching progress while protected
+    egg.hatch += dt * 1.4;
+    if (egg.hatch >= 100) {
+      egg.hatch = 0;
+      egg.hatchedCount += 1;
+      egg.hp = Math.min(egg.maxHp, egg.hp + 25);
+      egg.wobble = 1.2;
+      score += 500;
+      if (score > highScore) {
+        highScore = score;
+        localStorage.setItem(HIGH_SCORE_KEY, String(highScore));
+      }
+      spawnParticles(egg.x, egg.y, 32, "#ffd166", 220, 0.75);
+      spawnParticles(egg.x, egg.y, 18, "#72efdd", 180, 0.65);
+      addPopup(egg.x, egg.y - 56, "HATCHED! +500", "#ffd166");
+      sfx.waveClear();
+      updateHUD();
+    }
+
     // Player movement
     const left = keys.has("KeyA") || keys.has("ArrowLeft");
     const right = keys.has("KeyD") || keys.has("ArrowRight");
@@ -573,6 +601,7 @@
               localStorage.setItem(HIGH_SCORE_KEY, String(highScore));
             }
             addPopup(e.x, e.y - 12, `+${e.score}`);
+            egg.hatch = Math.min(100, egg.hatch + 4);
             spawnParticles(e.x, e.y, 16, e.type === "bat" ? "#c77dff" : "#ff6b35", 190, 0.5);
 
             // Chance to drop pickup
@@ -787,9 +816,24 @@
       ctx.strokeStyle = "rgba(114, 239, 221, 0.85)";
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, 0, 40, 0, Math.PI * 2);
+      ctx.arc(0, 0, 46, 0, Math.PI * 2);
       ctx.stroke();
     }
+
+    // Circular hatching progress ring around the central egg
+    const hatchRatio = Math.max(0, Math.min(1, egg.hatch / 100));
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 39, -Math.PI / 2, Math.PI * 1.5);
+    ctx.stroke();
+
+    ctx.strokeStyle = hatchRatio > 0.75 ? "#ffd166" : "#72efdd";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(0, 0, 39, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * hatchRatio);
+    ctx.stroke();
 
     // Egg shell
     const grad = ctx.createRadialGradient(-8, -12, 4, 0, 2, 32);
@@ -829,6 +873,27 @@
     }
 
     ctx.restore();
+
+    // Diegetic Egg HP & Hatch % readout directly beneath the nest
+    const barW = 92;
+    const bx = egg.x - barW / 2;
+    const by = GROUND_Y + 12;
+    const hpRatio = Math.max(0, Math.min(1, egg.hp / egg.maxHp));
+
+    ctx.fillStyle = "rgba(15, 8, 18, 0.75)";
+    ctx.beginPath();
+    ctx.roundRect(bx - 4, by - 3, barW + 8, 12, 6);
+    ctx.fill();
+
+    ctx.fillStyle = hpRatio < 0.35 ? "#ff4d5a" : hpRatio < 0.65 ? "#ffb703" : "#ff8c32";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, Math.max(0, barW * hpRatio), 6, 3);
+    ctx.fill();
+
+    ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "#f8efe6";
+    ctx.textAlign = "center";
+    ctx.fillText(`HP ${Math.ceil(egg.hp)}  •  HATCH ${Math.floor(egg.hatch)}%`, egg.x, by + 21);
   }
 
   function drawPlayer() {
@@ -888,6 +953,27 @@
     ctx.fill();
 
     ctx.restore();
+
+    // Diegetic Egg HP & Hatch % readout directly beneath the nest
+    const barW = 92;
+    const bx = egg.x - barW / 2;
+    const by = GROUND_Y + 12;
+    const hpRatio = Math.max(0, Math.min(1, egg.hp / egg.maxHp));
+
+    ctx.fillStyle = "rgba(15, 8, 18, 0.75)";
+    ctx.beginPath();
+    ctx.roundRect(bx - 4, by - 3, barW + 8, 12, 6);
+    ctx.fill();
+
+    ctx.fillStyle = hpRatio < 0.35 ? "#ff4d5a" : hpRatio < 0.65 ? "#ffb703" : "#ff8c32";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, Math.max(0, barW * hpRatio), 6, 3);
+    ctx.fill();
+
+    ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "#f8efe6";
+    ctx.textAlign = "center";
+    ctx.fillText(`HP ${Math.ceil(egg.hp)}  •  HATCH ${Math.floor(egg.hatch)}%`, egg.x, by + 21);
   }
 
   function drawEnemy(e) {
@@ -945,6 +1031,27 @@
     }
 
     ctx.restore();
+
+    // Diegetic Egg HP & Hatch % readout directly beneath the nest
+    const barW = 92;
+    const bx = egg.x - barW / 2;
+    const by = GROUND_Y + 12;
+    const hpRatio = Math.max(0, Math.min(1, egg.hp / egg.maxHp));
+
+    ctx.fillStyle = "rgba(15, 8, 18, 0.75)";
+    ctx.beginPath();
+    ctx.roundRect(bx - 4, by - 3, barW + 8, 12, 6);
+    ctx.fill();
+
+    ctx.fillStyle = hpRatio < 0.35 ? "#ff4d5a" : hpRatio < 0.65 ? "#ffb703" : "#ff8c32";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, Math.max(0, barW * hpRatio), 6, 3);
+    ctx.fill();
+
+    ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "#f8efe6";
+    ctx.textAlign = "center";
+    ctx.fillText(`HP ${Math.ceil(egg.hp)}  •  HATCH ${Math.floor(egg.hatch)}%`, egg.x, by + 21);
   }
 
   function render() {
@@ -1094,6 +1201,27 @@
     }
 
     ctx.restore();
+
+    // Diegetic Egg HP & Hatch % readout directly beneath the nest
+    const barW = 92;
+    const bx = egg.x - barW / 2;
+    const by = GROUND_Y + 12;
+    const hpRatio = Math.max(0, Math.min(1, egg.hp / egg.maxHp));
+
+    ctx.fillStyle = "rgba(15, 8, 18, 0.75)";
+    ctx.beginPath();
+    ctx.roundRect(bx - 4, by - 3, barW + 8, 12, 6);
+    ctx.fill();
+
+    ctx.fillStyle = hpRatio < 0.35 ? "#ff4d5a" : hpRatio < 0.65 ? "#ffb703" : "#ff8c32";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, Math.max(0, barW * hpRatio), 6, 3);
+    ctx.fill();
+
+    ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "#f8efe6";
+    ctx.textAlign = "center";
+    ctx.fillText(`HP ${Math.ceil(egg.hp)}  •  HATCH ${Math.floor(egg.hatch)}%`, egg.x, by + 21);
   }
 
   // Main loop
