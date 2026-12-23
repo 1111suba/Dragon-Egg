@@ -45,7 +45,7 @@
   const LEVELS = {
     1: { name: "Ember Nest", startWave: 1, spawnMul: 1.65, speedMul: 0.60, hatchRate: 3.2, hatchPerKill: 10, waveBase: 4, twinEggs: false, skyTop: "#140b1d", skyMid: "#2a132c", skyBot: "#4a1b1d" },
     2: { name: "Obsidian Ridge", startWave: 2, spawnMul: 1.0, speedMul: 1.05, hatchRate: 2.4, hatchPerKill: 7, waveBase: 5, twinEggs: false, skyTop: "#0e1024", skyMid: "#1e1b3a", skyBot: "#3b1c2e" },
-    3: { name: "Inferno Core", startWave: 3, spawnMul: 0.62, speedMul: 1.38, hatchRate: 1.4, hatchPerKill: 4, waveBase: 6, twinEggs: true, skyTop: "#1f090d", skyMid: "#3d1216", skyBot: "#6b1f1a" }
+    3: { name: "Inferno Core", startWave: 2, spawnMul: 0.92, speedMul: 1.10, hatchRate: 2.2, hatchPerKill: 6, waveBase: 5, twinEggs: true, skyTop: "#1f090d", skyMid: "#3d1216", skyBot: "#6b1f1a" }
   };
   let selectedLevel = 1;
 
@@ -205,6 +205,7 @@
       shieldTimer: 0,
       pulseCooldown: 0,
       pulseVisual: 0,
+      fanCooldown: 0,
       wingPhase: 0
     };
 
@@ -375,6 +376,31 @@
     }
   }
 
+  function shootFlameFan(targetX, targetY) {
+    if (player.fanCooldown > 0) return;
+    player.fanCooldown = 2.2;
+    const dx = targetX - player.x;
+    const dy = targetY - player.y;
+    const baseAngle = Math.atan2(dy, dx);
+    player.facing = Math.cos(baseAngle) >= 0 ? 1 : -1;
+    const speed = 540;
+    for (const offset of [-0.22, 0, 0.22]) {
+      const a = baseAngle + offset;
+      fireballs.push({
+        x: player.x + Math.cos(a) * 18,
+        y: player.y + Math.sin(a) * 18 - 2,
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        r: 9,
+        life: 0.95,
+        damage: 1
+      });
+    }
+    spawnParticles(player.x, player.y, 10, "#ffd166", 130, 0.3);
+    addPopup(player.x, player.y - 24, "TRIPLE FLAME!", "#ffd166");
+    sfx.fire();
+  }
+
   function shootFire(targetX, targetY) {
     if (player.fireCooldown > 0) return;
     const rapid = player.shieldTimer > 0;
@@ -497,6 +523,10 @@
 
     if ((code === "KeyE" || code === "ShiftLeft" || code === "ShiftRight") && mode === "playing") {
       triggerRepelPulse();
+    }
+
+    if (code === "KeyQ" && mode === "playing") {
+      shootFlameFan(mouse.x, mouse.y);
     }
 
     keys.add(code);
@@ -661,6 +691,7 @@
     player.shieldTimer = Math.max(0, player.shieldTimer - dt);
     player.pulseCooldown = Math.max(0, player.pulseCooldown - dt);
     player.pulseVisual = Math.max(0, player.pulseVisual - dt);
+    player.fanCooldown = Math.max(0, player.fanCooldown - dt);
     player.wingPhase += dt * (player.grounded ? 6 : 16);
 
     if (mouse.down) shootFire(mouse.x, mouse.y);
@@ -900,6 +931,9 @@
           fireballs.splice(j, 1);
           e.hp -= f.damage;
           e.hitFlash = 0.12;
+          // Crisp knockback away from fireball impact
+          e.x += Math.sign(f.vx || 1) * 18;
+          e.y = Math.min(GROUND_Y - e.r, e.y - 6);
           spawnParticles(e.x, e.y, 7, "#ff8c32", 140, 0.35);
           sfx.hit();
 
@@ -1315,6 +1349,8 @@
   function drawEnemy(e) {
     ctx.save();
     ctx.translate(e.x, e.y);
+    const squash = e.hitFlash > 0 ? 1.18 : 1 + Math.sin(e.phase * 1.8) * 0.05;
+    ctx.scale(squash, 2 - squash);
 
     if (e.type === "goblin") {
       ctx.fillStyle = e.hitFlash > 0 ? "#fff" : "#5cb85c";
