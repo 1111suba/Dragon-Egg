@@ -519,26 +519,28 @@
 
     if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 36);
     if (waveBannerTimer > 0) waveBannerTimer -= dt;
-    if (egg.hitFlash > 0) egg.hitFlash -= dt;
-    if (egg.wobble > 0) egg.wobble = Math.max(0, egg.wobble - dt * 4);
+    // Update all protected eggs
+    for (const target of eggs) {
+      if (target.hitFlash > 0) target.hitFlash -= dt;
+      if (target.wobble > 0) target.wobble = Math.max(0, target.wobble - dt * 4);
 
-    // Steady hatching progress while protected
-    egg.hatch += dt * 1.4;
-    if (egg.hatch >= 100) {
-      egg.hatch = 0;
-      egg.hatchedCount += 1;
-      egg.hp = Math.min(egg.maxHp, egg.hp + 25);
-      egg.wobble = 1.2;
-      score += 500;
-      if (score > highScore) {
-        highScore = score;
-        localStorage.setItem(HIGH_SCORE_KEY, String(highScore));
+      target.hatch += dt * 1.4;
+      if (target.hatch >= 100) {
+        target.hatch = 0;
+        target.hatchedCount += 1;
+        target.hp = Math.min(target.maxHp, target.hp + 25);
+        target.wobble = 1.2;
+        score += 500;
+        if (score > highScore) {
+          highScore = score;
+          localStorage.setItem(HIGH_SCORE_KEY, String(highScore));
+        }
+        spawnParticles(target.x, target.y, 32, "#ffd166", 220, 0.75);
+        spawnParticles(target.x, target.y, 18, "#72efdd", 180, 0.65);
+        addPopup(target.x, target.y - 56, "HATCHED! +500", "#ffd166");
+        sfx.waveClear();
+        updateHUD();
       }
-      spawnParticles(egg.x, egg.y, 32, "#ffd166", 220, 0.75);
-      spawnParticles(egg.x, egg.y, 18, "#72efdd", 180, 0.65);
-      addPopup(egg.x, egg.y - 56, "HATCHED! +500", "#ffd166");
-      sfx.waveClear();
-      updateHUD();
     }
 
     // Player movement
@@ -619,20 +621,28 @@
       }
 
       // Egg hit by hazard orb
-      if (Math.hypot(h.x - egg.x, h.y - egg.y) < h.r + egg.r) {
+      let eggHit = null;
+      for (const target of eggs) {
+        if (Math.hypot(h.x - target.x, h.y - target.y) < h.r + target.r) {
+          eggHit = target;
+          break;
+        }
+      }
+      if (eggHit) {
         if (player.shieldTimer <= 0) {
-          egg.hp -= 10;
-          egg.hitFlash = 0.22;
-          egg.wobble = 0.85;
+          eggHit.hp -= 10;
+          eggHit.hitFlash = 0.22;
+          eggHit.wobble = 0.85;
           screenShake = 7;
-          spawnParticles(egg.x, egg.y, 10, "#ff4d5a", 150, 0.4);
-          addPopup(egg.x, egg.y - 40, "-10", "#ff4d5a");
+          spawnParticles(eggHit.x, eggHit.y, 10, "#ff4d5a", 150, 0.4);
+          addPopup(eggHit.x, eggHit.y - 40, "-10", "#ff4d5a");
           sfx.eggHit();
         }
         hazards.splice(i, 1);
         updateHUD();
-        if (egg.hp <= 0) {
-          egg.hp = 0;
+        if (eggHit.hp <= 0) {
+          eggHit.hp = 0;
+          egg = eggHit;
           updateHUD();
           triggerGameOver();
           return;
@@ -683,8 +693,9 @@
       e.phase += dt * 7;
       if (e.hitFlash > 0) e.hitFlash -= dt;
 
-      const dx = egg.x - e.x;
-      const dy = egg.y - e.y;
+      const targetEgg = getNearestEgg(e.x, e.y);
+      const dx = targetEgg.x - e.x;
+      const dy = targetEgg.y - e.y;
       const dist = Math.hypot(dx, dy) || 1;
 
       if (e.type === "goblin") {
@@ -705,10 +716,10 @@
           e.vy = e.hopTimer <= 0 ? -340 : 0;
           if (e.hopTimer <= 0) {
             e.hopTimer = 0.8 + Math.random() * 0.6;
-            // Occasionally lob a glowing hazard orb toward the egg
-            if (Math.random() < 0.45 && Math.abs(e.x - egg.x) > 130) {
-              const hdx = egg.x - e.x;
-              const hdy = egg.y - e.y;
+            // Occasionally lob a glowing hazard orb toward the nearest egg
+            if (Math.random() < 0.45 && Math.abs(e.x - targetEgg.x) > 130) {
+              const hdx = targetEgg.x - e.x;
+              const hdy = targetEgg.y - e.y;
               const hlen = Math.hypot(hdx, hdy) || 1;
               hazards.push({
                 x: e.x,
@@ -754,7 +765,9 @@
               localStorage.setItem(HIGH_SCORE_KEY, String(highScore));
             }
             addPopup(e.x, e.y - 12, `+${e.score}`);
-            egg.hatch = Math.min(100, egg.hatch + 4);
+            for (const target of eggs) {
+              target.hatch = Math.min(100, target.hatch + 4);
+            }
             spawnParticles(e.x, e.y, 16, e.type === "bat" ? "#c77dff" : "#ff6b35", 190, 0.5);
 
             // Chance to drop pickup
@@ -775,7 +788,9 @@
               waveKills = 0;
               waveTarget = 6 + wave * 2;
               waveBannerTimer = 2.1;
-              egg.hp = Math.min(egg.maxHp, egg.hp + 10);
+              for (const target of eggs) {
+                target.hp = Math.min(target.maxHp, target.hp + 10);
+              }
               if (selectedLevel === 1 && wave === 2) {
                 addPopup(egg.x, egg.y - 54, "NEW: BATS! FLAP WITH SPACE", "#72efdd");
               } else if (selectedLevel === 1 && wave === 3) {
@@ -797,14 +812,14 @@
       }
 
       // Check egg hit
-      if (Math.hypot(egg.x - e.x, egg.y - e.y) < egg.r + e.r - 4) {
+      if (Math.hypot(targetEgg.x - e.x, targetEgg.y - e.y) < targetEgg.r + e.r - 4) {
         if (player.shieldTimer <= 0) {
-          egg.hp -= e.damage;
-          egg.hitFlash = 0.25;
-          egg.wobble = 1;
+          targetEgg.hp -= e.damage;
+          targetEgg.hitFlash = 0.25;
+          targetEgg.wobble = 1;
           screenShake = 9;
-          spawnParticles(egg.x, egg.y, 14, "#ff4d5a", 180, 0.45);
-          addPopup(egg.x, egg.y - 40, `-${e.damage}`, "#ff4d5a");
+          spawnParticles(targetEgg.x, targetEgg.y, 14, "#ff4d5a", 180, 0.45);
+          addPopup(targetEgg.x, targetEgg.y - 40, `-${e.damage}`, "#ff4d5a");
           sfx.eggHit();
         } else {
           spawnParticles(e.x, e.y, 10, "#72efdd", 140, 0.35);
@@ -812,8 +827,9 @@
         }
         enemies.splice(i, 1);
         updateHUD();
-        if (egg.hp <= 0) {
-          egg.hp = 0;
+        if (targetEgg.hp <= 0) {
+          targetEgg.hp = 0;
+          egg = targetEgg;
           updateHUD();
           triggerGameOver();
           return;
@@ -833,7 +849,9 @@
       }
       if (Math.hypot(player.x - p.x, player.y - p.y) < player.r + p.r + 6) {
         if (p.type === "ember") {
-          egg.hp = Math.min(egg.maxHp, egg.hp + 15);
+          for (const target of eggs) {
+            target.hp = Math.min(target.maxHp, target.hp + 15);
+          }
           score += 50;
           addPopup(p.x, p.y - 10, "+15 EGG", "#ffd166");
         } else {
@@ -945,19 +963,19 @@
     }
   }
 
-  function drawEgg() {
+  function drawEgg(target = egg) {
     // Nest
     ctx.fillStyle = "#4d2c1f";
     ctx.beginPath();
-    ctx.ellipse(egg.x, GROUND_Y - 4, 46, 12, 0, 0, Math.PI * 2);
+    ctx.ellipse(target.x, GROUND_Y - 4, 46, 12, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "#7a492e";
     ctx.lineWidth = 3;
     ctx.stroke();
 
     ctx.save();
-    ctx.translate(egg.x, egg.y);
-    const rot = Math.sin(time * 28) * egg.wobble * 0.16;
+    ctx.translate(target.x, target.y);
+    const rot = Math.sin(time * 28) * target.wobble * 0.16;
     ctx.rotate(rot);
 
     // Pulse aura
@@ -980,7 +998,7 @@
     }
 
     // Circular hatching progress ring around the central egg
-    const hatchRatio = Math.max(0, Math.min(1, egg.hatch / 100));
+    const hatchRatio = Math.max(0, Math.min(1, target.hatch / 100));
     ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -996,7 +1014,7 @@
 
     // Egg shell
     const grad = ctx.createRadialGradient(-8, -12, 4, 0, 2, 32);
-    if (egg.hitFlash > 0) {
+    if (target.hitFlash > 0) {
       grad.addColorStop(0, "#ffffff");
       grad.addColorStop(1, "#ff4d5a");
     } else {
@@ -1013,8 +1031,8 @@
     ctx.fill();
 
     // Cracks based on HP
-    const hpRatio = egg.hp / egg.maxHp;
-    if (hpRatio < 0.75) {
+    const hpRatioShell = target.hp / target.maxHp;
+    if (hpRatioShell < 0.75) {
       ctx.strokeStyle = "#3a0e16";
       ctx.lineWidth = 2.2;
       ctx.beginPath();
@@ -1023,7 +1041,7 @@
       ctx.lineTo(-4, 7);
       ctx.stroke();
     }
-    if (hpRatio < 0.4) {
+    if (hpRatioShell < 0.4) {
       ctx.beginPath();
       ctx.moveTo(8, -12);
       ctx.lineTo(3, 0);
@@ -1035,9 +1053,9 @@
 
     // Diegetic Egg HP & Hatch % readout directly beneath the nest
     const barW = 92;
-    const bx = egg.x - barW / 2;
+    const bx = target.x - barW / 2;
     const by = GROUND_Y + 12;
-    const hpRatio = Math.max(0, Math.min(1, egg.hp / egg.maxHp));
+    const hpRatio = Math.max(0, Math.min(1, target.hp / target.maxHp));
 
     ctx.fillStyle = "rgba(15, 8, 18, 0.75)";
     ctx.beginPath();
@@ -1052,7 +1070,7 @@
     ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = "#f8efe6";
     ctx.textAlign = "center";
-    ctx.fillText(`HP ${Math.ceil(egg.hp)}  •  HATCH ${Math.floor(egg.hatch)}%`, egg.x, by + 21);
+    ctx.fillText(`HP ${Math.ceil(target.hp)}  •  HATCH ${Math.floor(target.hatch)}%`, target.x, by + 21);
   }
 
   function drawPlayer() {
@@ -1223,7 +1241,9 @@
     }
 
     drawBackground();
-    drawEgg();
+    for (const target of eggs) {
+      drawEgg(target);
+    }
 
     // Pickups
     for (const p of pickups) {
