@@ -35,9 +35,9 @@
   const finalBest = document.getElementById("finalBest");
 
   const LEVELS = {
-    1: { name: "Ember Nest", startWave: 1, spawnMul: 1.45, speedMul: 0.72, skyTop: "#140b1d", skyMid: "#2a132c", skyBot: "#4a1b1d" },
-    2: { name: "Obsidian Ridge", startWave: 2, spawnMul: 0.88, speedMul: 1.12, skyTop: "#0e1024", skyMid: "#1e1b3a", skyBot: "#3b1c2e" },
-    3: { name: "Inferno Core", startWave: 3, spawnMul: 0.68, speedMul: 1.3, skyTop: "#1f090d", skyMid: "#3d1216", skyBot: "#6b1f1a" }
+    1: { name: "Ember Nest", startWave: 1, spawnMul: 1.45, speedMul: 0.72, twinEggs: false, skyTop: "#140b1d", skyMid: "#2a132c", skyBot: "#4a1b1d" },
+    2: { name: "Obsidian Ridge", startWave: 2, spawnMul: 0.88, speedMul: 1.12, twinEggs: false, skyTop: "#0e1024", skyMid: "#1e1b3a", skyBot: "#3b1c2e" },
+    3: { name: "Inferno Core", startWave: 3, spawnMul: 0.62, speedMul: 1.38, twinEggs: true, skyTop: "#1f090d", skyMid: "#3d1216", skyBot: "#6b1f1a" }
   };
   let selectedLevel = 1;
 
@@ -132,6 +132,7 @@
   let time = 0;
 
   let egg;
+  let eggs;
   let player;
   let enemies;
   let fireballs;
@@ -162,6 +163,16 @@
       wobble: 0
     };
 
+    if (cfg.twinEggs) {
+      eggs = [
+        { x: W * 0.28, y: GROUND_Y - 28, r: 24, hp: 100, maxHp: 100, hatch: 0, hatchedCount: 0, hitFlash: 0, wobble: 0 },
+        { x: W * 0.72, y: GROUND_Y - 28, r: 24, hp: 100, maxHp: 100, hatch: 0, hatchedCount: 0, hitFlash: 0, wobble: 0 }
+      ];
+      egg = eggs[0];
+    } else {
+      eggs = [egg];
+    }
+
     player = {
       x: W / 2 - 90,
       y: GROUND_Y - 24,
@@ -187,11 +198,26 @@
     updateHUD();
   }
 
+  function getNearestEgg(x, y) {
+    let best = eggs[0];
+    let bestD = Infinity;
+    for (const target of eggs) {
+      const d = Math.hypot(target.x - x, target.y - y);
+      if (d < bestD) {
+        bestD = d;
+        best = target;
+      }
+    }
+    return best;
+  }
+
   function updateHUD() {
     scoreVal.textContent = String(score);
     bestVal.textContent = String(highScore);
     waveVal.textContent = String(wave);
-    const pct = Math.max(0, Math.min(100, (egg.hp / egg.maxHp) * 100));
+    const totalHp = eggs.reduce((sum, item) => sum + item.hp, 0);
+    const totalMax = eggs.reduce((sum, item) => sum + item.maxHp, 0) || 1;
+    const pct = Math.max(0, Math.min(100, (totalHp / totalMax) * 100));
     eggBar.style.width = `${pct}%`;
     eggPct.textContent = `${Math.round(pct)}%`;
     if (pct < 35) {
@@ -201,7 +227,8 @@
     } else {
       eggBar.style.background = "linear-gradient(90deg, #ff8c32, #ffd166)";
     }
-    const hPct = Math.max(0, Math.min(100, egg.hatch));
+    const avgHatch = eggs.reduce((sum, item) => sum + item.hatch, 0) / (eggs.length || 1);
+    const hPct = Math.max(0, Math.min(100, avgHatch));
     hatchBar.style.width = `${hPct}%`;
     hatchPct.textContent = `${Math.floor(hPct)}%`;
   }
