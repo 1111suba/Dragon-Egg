@@ -35,8 +35,8 @@
   const finalBest = document.getElementById("finalBest");
 
   const LEVELS = {
-    1: { name: "Ember Nest", startWave: 1, spawnMul: 1.0, speedMul: 1.0, skyTop: "#140b1d", skyMid: "#2a132c", skyBot: "#4a1b1d" },
-    2: { name: "Obsidian Ridge", startWave: 2, spawnMul: 0.84, speedMul: 1.15, skyTop: "#0e1024", skyMid: "#1e1b3a", skyBot: "#3b1c2e" },
+    1: { name: "Ember Nest", startWave: 1, spawnMul: 1.45, speedMul: 0.72, skyTop: "#140b1d", skyMid: "#2a132c", skyBot: "#4a1b1d" },
+    2: { name: "Obsidian Ridge", startWave: 2, spawnMul: 0.88, speedMul: 1.12, skyTop: "#0e1024", skyMid: "#1e1b3a", skyBot: "#3b1c2e" },
     3: { name: "Inferno Core", startWave: 3, spawnMul: 0.68, speedMul: 1.3, skyTop: "#1f090d", skyMid: "#3d1216", skyBot: "#6b1f1a" }
   };
   let selectedLevel = 1;
@@ -233,7 +233,17 @@
     const fromLeft = Math.random() < 0.5;
     const side = fromLeft ? -1 : 1;
 
-    if (roll < 0.48) {
+    // Gentle gradual introduction on Level 1 (Ember Nest)
+    let type = "goblin";
+    if (selectedLevel === 1 && wave === 1) {
+      type = "goblin";
+    } else if (selectedLevel === 1 && wave === 2) {
+      type = roll < 0.62 ? "goblin" : "bat";
+    } else {
+      type = roll < 0.48 ? "goblin" : roll < 0.8 ? "bat" : "imp";
+    }
+
+    if (type === "goblin") {
       // Goblin walker
       enemies.push({
         type: "goblin",
@@ -244,12 +254,12 @@
         r: 17,
         hp: 1 + Math.floor((wave - 1) / 3),
         speed: (62 + wave * 6 + Math.random() * 14) * cfg.speedMul,
-        damage: 14,
+        damage: selectedLevel === 1 ? 10 : 14,
         score: 100,
         hitFlash: 0,
         phase: Math.random() * 6
       });
-    } else if (roll < 0.8) {
+    } else if (type === "bat") {
       // Shadow Bat swooper
       enemies.push({
         type: "bat",
@@ -260,7 +270,7 @@
         r: 15,
         hp: 1,
         speed: (78 + wave * 7 + Math.random() * 18) * cfg.speedMul,
-        damage: 10,
+        damage: selectedLevel === 1 ? 8 : 10,
         score: 140,
         hitFlash: 0,
         phase: Math.random() * 6
@@ -276,7 +286,7 @@
         r: 18,
         hp: 2 + Math.floor((wave - 1) / 4),
         speed: (54 + wave * 5) * cfg.speedMul,
-        damage: 18,
+        damage: selectedLevel === 1 ? 12 : 18,
         score: 200,
         hitFlash: 0,
         hopTimer: 0.7 + Math.random() * 0.7,
@@ -608,11 +618,13 @@
       }
     }
 
-    // Spawn enemies
+    // Spawn enemies (scaled by level spawnMul)
     spawnTimer -= dt;
-    if (spawnTimer <= 0 && enemies.length < 4 + wave * 2) {
+    const cfgSpawn = LEVELS[selectedLevel] || LEVELS[1];
+    const maxEnemies = selectedLevel === 1 && wave === 1 ? 3 : 4 + wave * 2;
+    if (spawnTimer <= 0 && enemies.length < maxEnemies) {
       spawnEnemy();
-      spawnTimer = Math.max(0.42, 1.55 - wave * 0.11);
+      spawnTimer = Math.max(0.42, (1.55 - wave * 0.11) * cfgSpawn.spawnMul);
     }
 
     // Update fireballs
@@ -735,9 +747,15 @@
               wave += 1;
               waveKills = 0;
               waveTarget = 6 + wave * 2;
-              waveBannerTimer = 1.9;
+              waveBannerTimer = 2.1;
               egg.hp = Math.min(egg.maxHp, egg.hp + 10);
-              addPopup(egg.x, egg.y - 54, `WAVE ${wave}!`, "#72efdd");
+              if (selectedLevel === 1 && wave === 2) {
+                addPopup(egg.x, egg.y - 54, "NEW: BATS! FLAP WITH SPACE", "#72efdd");
+              } else if (selectedLevel === 1 && wave === 3) {
+                addPopup(egg.x, egg.y - 54, "NEW: IMPS! PRESS E/SHIFT TO PULSE", "#72efdd");
+              } else {
+                addPopup(egg.x, egg.y - 54, `WAVE ${wave}!`, "#72efdd");
+              }
               sfx.waveClear();
             }
             updateHUD();
