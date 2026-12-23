@@ -123,6 +123,15 @@
     phase: i * 0.8
   }));
 
+  // Ambient rising volcanic embers for lively atmosphere
+  const embers = Array.from({ length: 18 }, (_, i) => ({
+    x: (i * 57 + 23) % W,
+    y: (i * 41) % GROUND_Y,
+    speed: 18 + (i % 5) * 9,
+    r: 1.2 + (i % 3) * 0.7,
+    drift: i * 1.1
+  }));
+
   // Input state
   const keys = new Set();
   const mouse = { x: W / 2 + 120, y: GROUND_Y - 40, down: false };
@@ -250,6 +259,7 @@
   }
 
   function spawnParticles(x, y, count, color, speed = 150, life = 0.5) {
+    if (particles.length > 160) return;
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = speed * (0.35 + Math.random() * 0.75);
@@ -1056,6 +1066,18 @@
     ctx.closePath();
     ctx.fill();
 
+    // Ambient rising volcanic embers
+    for (const em of embers) {
+      const ey = (em.y - time * em.speed) % GROUND_Y;
+      const y = ey < 0 ? ey + GROUND_Y : ey;
+      const x = em.x + Math.sin(time * 1.6 + em.drift) * 14;
+      const a = 0.25 + (y / GROUND_Y) * 0.35;
+      ctx.fillStyle = `rgba(255, 170, 75, ${a.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(x, y, em.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // Subtle magma glow behind egg
     const glow = ctx.createRadialGradient(W / 2, GROUND_Y - 24, 18, W / 2, GROUND_Y - 24, 190);
     glow.addColorStop(0, "rgba(255, 145, 50, 0.28)");
@@ -1459,6 +1481,18 @@
     ctx.ellipse(player.x, GROUND_Y + 2, 18 * shadowScale, 5 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
     drawPlayer();
+
+    // Repel Pulse cooldown arc around player
+    if (mode === "playing" && player.pulseCooldown > 0) {
+      const readyPct = 1 - Math.min(1, player.pulseCooldown / 4.0);
+      ctx.save();
+      ctx.strokeStyle = "rgba(114, 239, 221, 0.5)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.r + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * readyPct);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Repel pulse expanding ring
     if (player.pulseVisual > 0) {

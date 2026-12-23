@@ -183,6 +183,12 @@ body {
   border: 1px solid var(--border-glow);
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
   text-align: center;
+  transform: translateY(10px) scale(0.97);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.overlay.visible .overlay-card {
+  transform: translateY(0) scale(1);
 }
 
 .overlay-card.compact {
