@@ -21,6 +21,14 @@
   const pauseBtn = document.getElementById("pauseBtn");
   const startOverlay = document.getElementById("startOverlay");
   const pauseOverlay = document.getElementById("pauseOverlay");
+  const victoryOverlay = document.getElementById("victoryOverlay");
+  const victoryMsg = document.getElementById("victoryMsg");
+  const victoryScore = document.getElementById("victoryScore");
+  const victoryWave = document.getElementById("victoryWave");
+  const victoryBest = document.getElementById("victoryBest");
+  const nextLevelBtn = document.getElementById("nextLevelBtn");
+  const victoryRestartBtn = document.getElementById("victoryRestartBtn");
+  const victoryMenuBtn = document.getElementById("victoryMenuBtn");
   const gameOverOverlay = document.getElementById("gameOverOverlay");
   const startBtn = document.getElementById("startBtn");
   const instructionsBtn = document.getElementById("instructionsBtn");
@@ -388,7 +396,29 @@
     mode = next;
     startOverlay.classList.toggle("visible", mode === "start");
     pauseOverlay.classList.toggle("visible", mode === "paused");
+    victoryOverlay.classList.toggle("visible", mode === "victory");
     gameOverOverlay.classList.toggle("visible", mode === "gameover");
+  }
+
+  function triggerVictory() {
+    if (score > highScore) {
+      highScore = score;
+      localStorage.setItem(HIGH_SCORE_KEY, String(highScore));
+    }
+    victoryScore.textContent = String(score);
+    victoryWave.textContent = String(wave);
+    victoryBest.textContent = String(highScore);
+    if (selectedLevel < 3) {
+      const nextCfg = LEVELS[selectedLevel + 1];
+      victoryMsg.textContent = `The Dragon Egg hatched safely! Next up: ${nextCfg.name}.`;
+      nextLevelBtn.textContent = "NEXT LEVEL";
+    } else {
+      victoryMsg.textContent = "Both Twin Eggs hatched! You conquered the Inferno Core!";
+      nextLevelBtn.textContent = "CONTINUE";
+    }
+    updateHUD();
+    sfx.waveClear();
+    setMode("victory");
   }
 
   function startGame() {
@@ -484,6 +514,20 @@
   resumeBtn.addEventListener("click", togglePause);
   restartBtn.addEventListener("click", startGame);
   pauseBtn.addEventListener("click", togglePause);
+  nextLevelBtn.addEventListener("click", () => {
+    if (selectedLevel < 3) {
+      selectedLevel += 1;
+      for (const b of levelBtns) b.classList.toggle("active", Number(b.dataset.level) === selectedLevel);
+      startGame();
+    } else {
+      setMode("playing");
+    }
+  });
+  victoryRestartBtn.addEventListener("click", startGame);
+  victoryMenuBtn.addEventListener("click", () => {
+    resetState();
+    setMode("start");
+  });
   pauseMenuBtn.addEventListener("click", () => {
     resetState();
     setMode("start");
@@ -543,7 +587,8 @@
         spawnParticles(target.x, target.y, 32, "#ffd166", 220, 0.75);
         spawnParticles(target.x, target.y, 18, "#72efdd", 180, 0.65);
         addPopup(target.x, target.y - 56, "HATCHED! +500", "#ffd166");
-        sfx.waveClear();
+        triggerVictory();
+        return;
       }
     }
     // Keep HUD bars (especially HATCH %) smoothly updated every frame

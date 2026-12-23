@@ -108,9 +108,37 @@
         </div>
       </div>
 
+      <div id="victoryOverlay" class="overlay">
+        <div class="overlay-card">
+          <div class="egg-emblem" aria-hidden="true"></div>
+          <h2>VICTORY!</h2>
+          <p id="victoryMsg" class="subtitle">The Dragon Egg hatched safely! Ready for the next sanctum?</p>
+          <div class="stats-row">
+            <div class="stat-box">
+              <span class="stat-label">SCORE</span>
+              <span id="victoryScore" class="stat-num">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">WAVE</span>
+              <span id="victoryWave" class="stat-num">1</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">BEST</span>
+              <span id="victoryBest" class="stat-num">0</span>
+            </div>
+          </div>
+          <div class="menu-actions">
+            <button id="nextLevelBtn" class="primary-btn" type="button">NEXT LEVEL</button>
+            <button id="victoryRestartBtn" class="secondary-btn" type="button">RESTART</button>
+            <button id="victoryMenuBtn" class="secondary-btn" type="button">MENU</button>
+          </div>
+        </div>
+      </div>
+
       <div id="gameOverOverlay" class="overlay">
         <div class="overlay-card">
-          <h2>THE EGG SHATTERED</h2>
+          <h2>DEFEAT</h2>
+          <p class="subtitle">The Dragon Egg shattered. Guard the nest and try again!</p>
           <div class="stats-row">
             <div class="stat-box">
               <span class="stat-label">SCORE</span>
@@ -126,7 +154,7 @@
             </div>
           </div>
           <div class="menu-actions">
-            <button id="restartBtn" class="primary-btn" type="button">PLAY AGAIN</button>
+            <button id="restartBtn" class="primary-btn" type="button">RESTART</button>
             <button id="gameOverMenuBtn" class="secondary-btn" type="button">MENU</button>
           </div>
         </div>
