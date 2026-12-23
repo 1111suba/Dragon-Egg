@@ -12,8 +12,6 @@
   // DOM refs
   const scoreVal = document.getElementById("scoreVal");
   const bestVal = document.getElementById("bestVal");
-  const levelVal = document.getElementById("levelVal");
-  const timerVal = document.getElementById("timerVal");
   const waveVal = document.getElementById("waveVal");
   const eggBar = document.getElementById("eggBar");
   const eggPct = document.getElementById("eggPct");
@@ -132,7 +130,6 @@
   let meteorTimer = 3.2;
   let waveBannerTimer = 0;
   let screenShake = 0;
-  let elapsedTime = 0;
   let time = 0;
 
   let egg;
@@ -155,7 +152,6 @@
     meteorTimer = selectedLevel === 1 ? 7.5 : selectedLevel === 2 ? 4.2 : 2.8;
     waveBannerTimer = 1.6;
     screenShake = 0;
-    elapsedTime = 0;
 
     egg = {
       x: W / 2,
@@ -201,6 +197,8 @@
     pickups = [];
     particles = [];
     popups = [];
+    keys.clear();
+    mouse.down = false;
     updateHUD();
   }
 
@@ -217,18 +215,9 @@
     return best;
   }
 
-  function formatTime(sec) {
-    const total = Math.max(0, Math.floor(sec));
-    const m = String(Math.floor(total / 60)).padStart(2, "0");
-    const s = String(total % 60).padStart(2, "0");
-    return `${m}:${s}`;
-  }
-
   function updateHUD() {
     scoreVal.textContent = String(score);
     bestVal.textContent = String(highScore);
-    levelVal.textContent = String(selectedLevel);
-    timerVal.textContent = formatTime(elapsedTime);
     waveVal.textContent = String(wave);
     const totalHp = eggs.reduce((sum, item) => sum + item.hp, 0);
     const totalMax = eggs.reduce((sum, item) => sum + item.maxHp, 0) || 1;
@@ -532,9 +521,6 @@
     time += dt;
     if (mode !== "playing") return;
 
-    elapsedTime += dt;
-    timerVal.textContent = formatTime(elapsedTime);
-
     if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 36);
     if (waveBannerTimer > 0) waveBannerTimer -= dt;
     // Update all protected eggs
@@ -558,9 +544,10 @@
         spawnParticles(target.x, target.y, 18, "#72efdd", 180, 0.65);
         addPopup(target.x, target.y - 56, "HATCHED! +500", "#ffd166");
         sfx.waveClear();
-        updateHUD();
       }
     }
+    // Keep HUD bars (especially HATCH %) smoothly updated every frame
+    updateHUD();
 
     // Player movement
     const left = keys.has("KeyA") || keys.has("ArrowLeft");
@@ -689,6 +676,10 @@
           fireballs.splice(j, 1);
           shotDown = true;
           score += 40;
+          if (score > highScore) {
+            highScore = score;
+            localStorage.setItem(HIGH_SCORE_KEY, String(highScore));
+          }
           spawnParticles(h.x, h.y, 10, "#ffd166", 140, 0.35);
           addPopup(h.x, h.y - 10, "+40", "#ffd166");
           sfx.hit();
