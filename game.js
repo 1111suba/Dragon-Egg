@@ -12,6 +12,8 @@
   // DOM refs
   const scoreVal = document.getElementById("scoreVal");
   const bestVal = document.getElementById("bestVal");
+  const levelVal = document.getElementById("levelVal");
+  const timerVal = document.getElementById("timerVal");
   const waveVal = document.getElementById("waveVal");
   const eggBar = document.getElementById("eggBar");
   const eggPct = document.getElementById("eggPct");
@@ -130,6 +132,7 @@
   let meteorTimer = 3.2;
   let waveBannerTimer = 0;
   let screenShake = 0;
+  let elapsedTime = 0;
   let time = 0;
 
   let egg;
@@ -152,6 +155,7 @@
     meteorTimer = selectedLevel === 1 ? 7.5 : selectedLevel === 2 ? 4.2 : 2.8;
     waveBannerTimer = 1.6;
     screenShake = 0;
+    elapsedTime = 0;
 
     egg = {
       x: W / 2,
@@ -213,9 +217,18 @@
     return best;
   }
 
+  function formatTime(sec) {
+    const total = Math.max(0, Math.floor(sec));
+    const m = String(Math.floor(total / 60)).padStart(2, "0");
+    const s = String(total % 60).padStart(2, "0");
+    return `${m}:${s}`;
+  }
+
   function updateHUD() {
     scoreVal.textContent = String(score);
     bestVal.textContent = String(highScore);
+    levelVal.textContent = String(selectedLevel);
+    timerVal.textContent = formatTime(elapsedTime);
     waveVal.textContent = String(wave);
     const totalHp = eggs.reduce((sum, item) => sum + item.hp, 0);
     const totalMax = eggs.reduce((sum, item) => sum + item.maxHp, 0) || 1;
@@ -518,6 +531,9 @@
   function update(dt) {
     time += dt;
     if (mode !== "playing") return;
+
+    elapsedTime += dt;
+    timerVal.textContent = formatTime(elapsedTime);
 
     if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 36);
     if (waveBannerTimer > 0) waveBannerTimer -= dt;
