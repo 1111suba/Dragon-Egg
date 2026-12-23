@@ -737,14 +737,23 @@
       ctx.fillRect(x, H - 8, w, 4);
     }
 
-    // Platforms
+    // Platforms (crisp edges & underside shadow)
     for (const p of platforms) {
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.beginPath();
+      ctx.roundRect(p.x + 2, p.y + 6, p.w, p.h, 8);
+      ctx.fill();
+
       ctx.fillStyle = "#3c2331";
+      ctx.strokeStyle = "rgba(255, 190, 120, 0.3)";
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.roundRect(p.x, p.y, p.w, p.h, 8);
       ctx.fill();
-      ctx.fillStyle = "rgba(255, 175, 95, 0.35)";
-      ctx.fillRect(p.x + 8, p.y, p.w - 16, 3);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(255, 200, 120, 0.45)";
+      ctx.fillRect(p.x + 10, p.y + 1, p.w - 20, 3);
     }
   }
 
@@ -953,10 +962,36 @@
     // Pickups
     for (const p of pickups) {
       const bob = Math.sin(time * 6 + p.x) * 3;
-      ctx.fillStyle = p.type === "ember" ? "#ffd166" : "#72efdd";
+      const py = p.y + bob;
+      const isEmber = p.type === "ember";
+      const glowColor = isEmber ? "rgba(255, 209, 102, 0.35)" : "rgba(114, 239, 221, 0.35)";
+      ctx.fillStyle = glowColor;
       ctx.beginPath();
-      ctx.arc(p.x, p.y + bob, p.r, 0, Math.PI * 2);
+      ctx.arc(p.x, py, p.r + 6 + Math.sin(time * 8) * 1.5, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.fillStyle = isEmber ? "#ffd166" : "#72efdd";
+      ctx.strokeStyle = "#1b0d17";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.x, py, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Clear mini symbol inside pickup
+      ctx.fillStyle = "#1b0d17";
+      if (isEmber) {
+        ctx.fillRect(p.x - 1.5, py - 5, 3, 10);
+        ctx.fillRect(p.x - 5, py - 1.5, 10, 3);
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(p.x, py - 5.5);
+        ctx.lineTo(p.x + 5.5, py);
+        ctx.lineTo(p.x, py + 5.5);
+        ctx.lineTo(p.x - 5.5, py);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
 
     // Fireballs
@@ -975,7 +1010,58 @@
     for (const e of enemies) drawEnemy(e);
 
     // Player
+    // Ground shadow
+    const shadowScale = Math.max(0.35, 1 - (GROUND_Y - player.y) / 480);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.beginPath();
+    ctx.ellipse(player.x, GROUND_Y + 2, 18 * shadowScale, 5 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
     drawPlayer();
+
+    // Subtle aim reticle while playing
+    if (mode === "playing") {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 209, 102, 0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(mouse.x, mouse.y, 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255, 209, 102, 0.7)";
+      ctx.beginPath();
+      ctx.arc(mouse.x, mouse.y, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Minimal on-canvas wave progress bar & level badge
+    if (mode === "playing") {
+      const cfg = LEVELS[selectedLevel] || LEVELS[1];
+      const barW = 180;
+      const barH = 6;
+      const bx = W / 2 - barW / 2;
+      const by = 18;
+      const pct = Math.max(0, Math.min(1, waveKills / waveTarget));
+
+      ctx.fillStyle = "rgba(18, 10, 22, 0.65)";
+      ctx.beginPath();
+      ctx.roundRect(bx - 12, by - 12, barW + 24, 34, 10);
+      ctx.fill();
+
+      ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = "#e8d7e4";
+      ctx.textAlign = "center";
+      ctx.fillText(`${cfg.name.toUpperCase()}  •  ${waveKills}/${waveTarget}`, W / 2, by - 2);
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+      ctx.beginPath();
+      ctx.roundRect(bx, by + 4, barW, barH, 4);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffd166";
+      ctx.beginPath();
+      ctx.roundRect(bx, by + 4, Math.max(4, barW * pct), barH, 4);
+      ctx.fill();
+    }
 
     // Particles
     for (const pt of particles) {
