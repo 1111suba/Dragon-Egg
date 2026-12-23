@@ -35,9 +35,9 @@
   const finalBest = document.getElementById("finalBest");
 
   const LEVELS = {
-    1: { name: "Ember Nest", startWave: 1, spawnMul: 1.45, speedMul: 0.72, twinEggs: false, skyTop: "#140b1d", skyMid: "#2a132c", skyBot: "#4a1b1d" },
-    2: { name: "Obsidian Ridge", startWave: 2, spawnMul: 0.88, speedMul: 1.12, twinEggs: false, skyTop: "#0e1024", skyMid: "#1e1b3a", skyBot: "#3b1c2e" },
-    3: { name: "Inferno Core", startWave: 3, spawnMul: 0.62, speedMul: 1.38, twinEggs: true, skyTop: "#1f090d", skyMid: "#3d1216", skyBot: "#6b1f1a" }
+    1: { name: "Ember Nest", startWave: 1, spawnMul: 1.65, speedMul: 0.60, hatchRate: 3.2, hatchPerKill: 10, waveBase: 4, twinEggs: false, skyTop: "#140b1d", skyMid: "#2a132c", skyBot: "#4a1b1d" },
+    2: { name: "Obsidian Ridge", startWave: 2, spawnMul: 1.0, speedMul: 1.05, hatchRate: 2.4, hatchPerKill: 7, waveBase: 5, twinEggs: false, skyTop: "#0e1024", skyMid: "#1e1b3a", skyBot: "#3b1c2e" },
+    3: { name: "Inferno Core", startWave: 3, spawnMul: 0.62, speedMul: 1.38, hatchRate: 1.4, hatchPerKill: 4, waveBase: 6, twinEggs: true, skyTop: "#1f090d", skyMid: "#3d1216", skyBot: "#6b1f1a" }
   };
   let selectedLevel = 1;
 
@@ -147,7 +147,7 @@
     score = 0;
     wave = cfg.startWave;
     waveKills = 0;
-    waveTarget = 6 + (wave - 1) * 2;
+    waveTarget = cfg.waveBase + (wave - 1);
     spawnTimer = 0.8 * cfg.spawnMul;
     meteorTimer = selectedLevel === 1 ? 7.5 : selectedLevel === 2 ? 4.2 : 2.8;
     waveBannerTimer = 1.6;
@@ -522,11 +522,12 @@
     if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 36);
     if (waveBannerTimer > 0) waveBannerTimer -= dt;
     // Update all protected eggs
+    const cfgEgg = LEVELS[selectedLevel] || LEVELS[1];
     for (const target of eggs) {
       if (target.hitFlash > 0) target.hitFlash -= dt;
       if (target.wobble > 0) target.wobble = Math.max(0, target.wobble - dt * 4);
 
-      target.hatch += dt * 1.4;
+      target.hatch += dt * cfgEgg.hatchRate;
       if (target.hatch >= 100) {
         target.hatch = 0;
         target.hatchedCount += 1;
@@ -848,8 +849,9 @@
               localStorage.setItem(HIGH_SCORE_KEY, String(highScore));
             }
             addPopup(e.x, e.y - 12, `+${e.score}`);
+            const cfgKill = LEVELS[selectedLevel] || LEVELS[1];
             for (const target of eggs) {
-              target.hatch = Math.min(100, target.hatch + 4);
+              target.hatch = Math.min(100, target.hatch + cfgKill.hatchPerKill);
             }
             spawnParticles(e.x, e.y, 16, e.type === "bat" ? "#c77dff" : "#ff6b35", 190, 0.5);
 
@@ -869,7 +871,7 @@
             if (waveKills >= waveTarget) {
               wave += 1;
               waveKills = 0;
-              waveTarget = 6 + wave * 2;
+              waveTarget = cfgKill.waveBase + wave;
               waveBannerTimer = 2.1;
               for (const target of eggs) {
                 target.hp = Math.min(target.maxHp, target.hp + 10);
