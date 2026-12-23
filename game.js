@@ -20,11 +20,23 @@
   const pauseOverlay = document.getElementById("pauseOverlay");
   const gameOverOverlay = document.getElementById("gameOverOverlay");
   const startBtn = document.getElementById("startBtn");
+  const instructionsBtn = document.getElementById("instructionsBtn");
+  const instructionsPanel = document.getElementById("instructionsPanel");
+  const levelBtns = Array.from(document.querySelectorAll(".level-btn"));
   const resumeBtn = document.getElementById("resumeBtn");
+  const pauseMenuBtn = document.getElementById("pauseMenuBtn");
   const restartBtn = document.getElementById("restartBtn");
+  const gameOverMenuBtn = document.getElementById("gameOverMenuBtn");
   const finalScore = document.getElementById("finalScore");
   const finalWave = document.getElementById("finalWave");
   const finalBest = document.getElementById("finalBest");
+
+  const LEVELS = {
+    1: { name: "Ember Nest", startWave: 1, spawnMul: 1.0, speedMul: 1.0, skyTop: "#140b1d", skyMid: "#2a132c", skyBot: "#4a1b1d" },
+    2: { name: "Obsidian Ridge", startWave: 2, spawnMul: 0.84, speedMul: 1.15, skyTop: "#0e1024", skyMid: "#1e1b3a", skyBot: "#3b1c2e" },
+    3: { name: "Inferno Core", startWave: 3, spawnMul: 0.68, speedMul: 1.3, skyTop: "#1f090d", skyMid: "#3d1216", skyBot: "#6b1f1a" }
+  };
+  let selectedLevel = 1;
 
   const HIGH_SCORE_KEY = "dragon_egg_high_score_v1";
 
@@ -125,11 +137,12 @@
   let popups;
 
   function resetState() {
+    const cfg = LEVELS[selectedLevel] || LEVELS[1];
     score = 0;
-    wave = 1;
+    wave = cfg.startWave;
     waveKills = 0;
-    waveTarget = 6;
-    spawnTimer = 0.8;
+    waveTarget = 6 + (wave - 1) * 2;
+    spawnTimer = 0.8 * cfg.spawnMul;
     waveBannerTimer = 1.6;
     screenShake = 0;
 
@@ -202,6 +215,7 @@
   }
 
   function spawnEnemy() {
+    const cfg = LEVELS[selectedLevel] || LEVELS[1];
     const roll = Math.random();
     const fromLeft = Math.random() < 0.5;
     const side = fromLeft ? -1 : 1;
@@ -216,7 +230,7 @@
         vy: 0,
         r: 17,
         hp: 1 + Math.floor((wave - 1) / 3),
-        speed: 62 + wave * 6 + Math.random() * 14,
+        speed: (62 + wave * 6 + Math.random() * 14) * cfg.speedMul,
         damage: 14,
         score: 100,
         hitFlash: 0,
@@ -232,7 +246,7 @@
         vy: 0,
         r: 15,
         hp: 1,
-        speed: 78 + wave * 7 + Math.random() * 18,
+        speed: (78 + wave * 7 + Math.random() * 18) * cfg.speedMul,
         damage: 10,
         score: 140,
         hitFlash: 0,
@@ -244,11 +258,11 @@
         type: "imp",
         x: fromLeft ? -24 : W + 24,
         y: 230 + Math.random() * 120,
-        vx: -side * (55 + wave * 4),
+        vx: -side * (55 + wave * 4) * cfg.speedMul,
         vy: 0,
         r: 18,
         hp: 2 + Math.floor((wave - 1) / 4),
-        speed: 54 + wave * 5,
+        speed: (54 + wave * 5) * cfg.speedMul,
         damage: 18,
         score: 200,
         hitFlash: 0,
@@ -381,6 +395,31 @@
   resumeBtn.addEventListener("click", togglePause);
   restartBtn.addEventListener("click", startGame);
   pauseBtn.addEventListener("click", togglePause);
+  pauseMenuBtn.addEventListener("click", () => {
+    resetState();
+    setMode("start");
+  });
+  gameOverMenuBtn.addEventListener("click", () => {
+    resetState();
+    setMode("start");
+  });
+  instructionsBtn.addEventListener("click", () => {
+    const isHidden = instructionsPanel.hasAttribute("hidden");
+    if (isHidden) {
+      instructionsPanel.removeAttribute("hidden");
+      instructionsBtn.setAttribute("aria-expanded", "true");
+    } else {
+      instructionsPanel.setAttribute("hidden", "");
+      instructionsBtn.setAttribute("aria-expanded", "false");
+    }
+  });
+  for (const btn of levelBtns) {
+    btn.addEventListener("click", () => {
+      selectedLevel = Number(btn.dataset.level) || 1;
+      for (const b of levelBtns) b.classList.toggle("active", b === btn);
+      resetState();
+    });
+  }
   muteBtn.addEventListener("click", () => {
     sfx.muted = !sfx.muted;
     muteBtn.textContent = sfx.muted ? "🔇" : "🔊";
@@ -643,10 +682,11 @@
 
   // Rendering
   function drawBackground() {
+    const cfg = LEVELS[selectedLevel] || LEVELS[1];
     const sky = ctx.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, "#140b1d");
-    sky.addColorStop(0.55, "#2a132c");
-    sky.addColorStop(1, "#4a1b1d");
+    sky.addColorStop(0, cfg.skyTop);
+    sky.addColorStop(0.55, cfg.skyMid);
+    sky.addColorStop(1, cfg.skyBot);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H);
 

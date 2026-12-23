@@ -40,17 +40,49 @@
       <canvas id="gameCanvas" width="960" height="540" aria-label="Dragon Egg 2D Game"></canvas>
 
       <div id="startOverlay" class="overlay visible">
-        <div class="overlay-card">
+        <div class="overlay-card menu-card">
           <div class="egg-emblem" aria-hidden="true"></div>
           <h1>DRAGON EGG</h1>
           <p class="subtitle">Guard the volcanic nest from goblins, bats, and imps.</p>
-          <div class="controls-grid">
-            <span><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> Move</span>
-            <span><kbd>W</kbd> / <kbd>↑</kbd> / <kbd>Space</kbd> Flap &amp; Jump</span>
-            <span><kbd>Click</kbd> / <kbd>F</kbd> / <kbd>J</kbd> Breathe Fire</span>
-            <span><kbd>P</kbd> Pause &nbsp; <kbd>M</kbd> Mute</span>
+
+          <div class="level-select" role="group" aria-label="Level selection">
+            <div class="section-label">SELECT LEVEL</div>
+            <div class="level-buttons">
+              <button class="level-btn active" type="button" data-level="1">
+                <span class="lvl-num">1</span>
+                <span class="lvl-name">Ember Nest</span>
+                <span class="lvl-diff">Easy</span>
+              </button>
+              <button class="level-btn" type="button" data-level="2">
+                <span class="lvl-num">2</span>
+                <span class="lvl-name">Obsidian Ridge</span>
+                <span class="lvl-diff">Normal</span>
+              </button>
+              <button class="level-btn" type="button" data-level="3">
+                <span class="lvl-num">3</span>
+                <span class="lvl-name">Inferno Core</span>
+                <span class="lvl-diff">Hard</span>
+              </button>
+            </div>
           </div>
-          <button id="startBtn" class="primary-btn" type="button">PLAY</button>
+
+          <div class="menu-actions">
+            <button id="startBtn" class="primary-btn" type="button">PLAY</button>
+            <button id="instructionsBtn" class="secondary-btn" type="button" aria-expanded="false">INSTRUCTIONS</button>
+          </div>
+
+          <div id="instructionsPanel" class="instructions-panel" hidden>
+            <div class="controls-grid">
+              <span><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> Move</span>
+              <span><kbd>W</kbd> / <kbd>↑</kbd> / <kbd>Space</kbd> Flap &amp; Jump</span>
+              <span><kbd>Click</kbd> / <kbd>F</kbd> / <kbd>J</kbd> Breathe Fire</span>
+              <span><kbd>P</kbd> Pause &nbsp; <kbd>M</kbd> Mute</span>
+            </div>
+            <p class="tip-text">
+              Protect the egg in the nest. Collect <strong>Golden Embers</strong> to heal the egg and
+              <strong>Sun Crystals</strong> for a temporary shield &amp; rapid fire.
+            </p>
+          </div>
         </div>
       </div>
 
@@ -58,7 +90,10 @@
         <div class="overlay-card compact">
           <h2>PAUSED</h2>
           <p class="subtitle">Press <kbd>P</kbd> or click resume to keep guarding.</p>
-          <button id="resumeBtn" class="primary-btn" type="button">RESUME</button>
+          <div class="menu-actions">
+            <button id="resumeBtn" class="primary-btn" type="button">RESUME</button>
+            <button id="pauseMenuBtn" class="secondary-btn" type="button">MENU</button>
+          </div>
         </div>
       </div>
 
@@ -79,7 +114,10 @@
               <span id="finalBest" class="stat-num">0</span>
             </div>
           </div>
-          <button id="restartBtn" class="primary-btn" type="button">PLAY AGAIN</button>
+          <div class="menu-actions">
+            <button id="restartBtn" class="primary-btn" type="button">PLAY AGAIN</button>
+            <button id="gameOverMenuBtn" class="secondary-btn" type="button">MENU</button>
+          </div>
         </div>
       </div>
     </main>

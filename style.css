@@ -291,3 +291,124 @@ kbd {
 .primary-btn:active {
   transform: translateY(0);
 }
+
+.menu-card {
+  width: min(520px, 92%);
+  padding: 24px 24px 22px;
+}
+
+.section-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.level-select {
+  margin-bottom: 18px;
+}
+
+.level-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.level-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.level-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 180, 90, 0.65);
+}
+
+.level-btn.active {
+  border-color: var(--accent-hot);
+  background: rgba(255, 140, 50, 0.18);
+  box-shadow: 0 0 18px rgba(255, 140, 50, 0.25);
+}
+
+.lvl-num {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--accent-hot);
+  line-height: 1.1;
+}
+
+.lvl-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.lvl-diff {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.menu-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.secondary-btn {
+  padding: 10px 22px;
+  border-radius: 999px;
+  border: 1px solid var(--border-glow);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+.secondary-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent-hot);
+  background: rgba(255, 140, 50, 0.14);
+}
+
+.instructions-panel {
+  margin-top: 14px;
+  text-align: left;
+  animation: fadeIn 160ms ease;
+}
+
+.instructions-panel .controls-grid {
+  margin-bottom: 10px;
+}
+
+.tip-text {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  text-align: center;
+}
+
+.tip-text strong {
+  color: var(--accent-hot);
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
