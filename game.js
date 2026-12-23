@@ -135,6 +135,7 @@
   let player;
   let enemies;
   let fireballs;
+  let hazards;
   let pickups;
   let particles;
   let popups;
@@ -172,11 +173,14 @@
       flapsLeft: 2,
       fireCooldown: 0,
       shieldTimer: 0,
+      pulseCooldown: 0,
+      pulseVisual: 0,
       wingPhase: 0
     };
 
     enemies = [];
     fireballs = [];
+    hazards = [];
     pickups = [];
     particles = [];
     popups = [];
@@ -281,6 +285,37 @@
     }
   }
 
+  function triggerRepelPulse() {
+    if (player.pulseCooldown > 0) return;
+    player.pulseCooldown = 4.0;
+    player.pulseVisual = 0.45;
+    screenShake = Math.max(screenShake, 6);
+    sfx.waveClear();
+
+    const radius = 145;
+    spawnParticles(player.x, player.y, 20, "#72efdd", 210, 0.45);
+    addPopup(player.x, player.y - 26, "PULSE!", "#72efdd");
+
+    for (const e of enemies) {
+      const dx = e.x - player.x;
+      const dy = e.y - player.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < radius + e.r) {
+        e.x += (dx / d) * 115;
+        e.y = Math.min(GROUND_Y - e.r, e.y + (dy / d) * 40 - 18);
+        e.hitFlash = 0.16;
+      }
+    }
+
+    for (let i = hazards.length - 1; i >= 0; i--) {
+      const h = hazards[i];
+      if (Math.hypot(h.x - player.x, h.y - player.y) < radius + h.r) {
+        spawnParticles(h.x, h.y, 8, "#ffd166", 120, 0.3);
+        hazards.splice(i, 1);
+      }
+    }
+  }
+
   function shootFire(targetX, targetY) {
     if (player.fireCooldown > 0) return;
     const rapid = player.shieldTimer > 0;
@@ -377,6 +412,10 @@
 
     if ((code === "KeyF" || code === "KeyJ") && mode === "playing") {
       shootFire(player.x + player.facing * 200, player.y);
+    }
+
+    if ((code === "KeyE" || code === "ShiftLeft" || code === "ShiftRight") && mode === "playing") {
+      triggerRepelPulse();
     }
 
     keys.add(code);
@@ -518,9 +557,54 @@
 
     player.fireCooldown = Math.max(0, player.fireCooldown - dt);
     player.shieldTimer = Math.max(0, player.shieldTimer - dt);
+    player.pulseCooldown = Math.max(0, player.pulseCooldown - dt);
+    player.pulseVisual = Math.max(0, player.pulseVisual - dt);
     player.wingPhase += dt * (player.grounded ? 6 : 16);
 
     if (mouse.down) shootFire(mouse.x, mouse.y);
+
+    // Update incoming hazard orbs (can be blocked by player or shot down)
+    for (let i = hazards.length - 1; i >= 0; i--) {
+      const h = hazards[i];
+      h.x += h.vx * dt;
+      h.y += h.vy * dt;
+      h.life -= dt;
+
+      // Player intercepts/blocks hazard orb!
+      if (Math.hypot(h.x - player.x, h.y - player.y) < h.r + player.r + 4) {
+        spawnParticles(h.x, h.y, 10, "#72efdd", 130, 0.35);
+        addPopup(h.x, h.y - 10, "BLOCKED!", "#72efdd");
+        sfx.hit();
+        hazards.splice(i, 1);
+        continue;
+      }
+
+      // Egg hit by hazard orb
+      if (Math.hypot(h.x - egg.x, h.y - egg.y) < h.r + egg.r) {
+        if (player.shieldTimer <= 0) {
+          egg.hp -= 10;
+          egg.hitFlash = 0.22;
+          egg.wobble = 0.85;
+          screenShake = 7;
+          spawnParticles(egg.x, egg.y, 10, "#ff4d5a", 150, 0.4);
+          addPopup(egg.x, egg.y - 40, "-10", "#ff4d5a");
+          sfx.eggHit();
+        }
+        hazards.splice(i, 1);
+        updateHUD();
+        if (egg.hp <= 0) {
+          egg.hp = 0;
+          updateHUD();
+          triggerGameOver();
+          return;
+        }
+        continue;
+      }
+
+      if (h.life <= 0 || h.y > GROUND_Y + 6 || h.x < -30 || h.x > W + 30) {
+        hazards.splice(i, 1);
+      }
+    }
 
     // Spawn enemies
     spawnTimer -= dt;
@@ -578,8 +662,36 @@
         if (e.y + e.r >= GROUND_Y) {
           e.y = GROUND_Y - e.r;
           e.vy = e.hopTimer <= 0 ? -340 : 0;
-          if (e.hopTimer <= 0) e.hopTimer = 0.8 + Math.random() * 0.6;
+          if (e.hopTimer <= 0) {
+            e.hopTimer = 0.8 + Math.random() * 0.6;
+            // Occasionally lob a glowing hazard orb toward the egg
+            if (Math.random() < 0.45 && Math.abs(e.x - egg.x) > 130) {
+              const hdx = egg.x - e.x;
+              const hdy = egg.y - e.y;
+              const hlen = Math.hypot(hdx, hdy) || 1;
+              hazards.push({
+                x: e.x,
+                y: e.y - 8,
+                vx: (hdx / hlen) * 195,
+                vy: (hdy / hlen) * 195,
+                r: 8,
+                life: 4.5
+              });
+            }
+          }
         }
+      }
+
+      // Guardian body-block knockback protects the egg
+      const pdx = e.x - player.x;
+      const pdy = e.y - player.y;
+      const pd = Math.hypot(pdx, pdy) || 1;
+      if (pd < e.r + player.r && e.hitFlash <= 0) {
+        e.x += (pdx / pd) * 48;
+        e.y = Math.min(GROUND_Y - e.r, e.y - 12);
+        e.hitFlash = 0.14;
+        spawnParticles(e.x, e.y, 6, "#ffd166", 110, 0.25);
+        sfx.hit();
       }
 
       // Check fireball hits
@@ -1101,6 +1213,21 @@
       }
     }
 
+    // Hazard orbs
+    for (const h of hazards) {
+      ctx.fillStyle = "rgba(255, 77, 90, 0.35)";
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.r + 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ff4d5a";
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
     // Fireballs
     for (const f of fireballs) {
       const g = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, f.r * 1.4);
@@ -1124,6 +1251,18 @@
     ctx.ellipse(player.x, GROUND_Y + 2, 18 * shadowScale, 5 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
     drawPlayer();
+
+    // Repel pulse expanding ring
+    if (player.pulseVisual > 0) {
+      const t = 1 - player.pulseVisual / 0.45;
+      ctx.save();
+      ctx.strokeStyle = `rgba(114, 239, 221, ${0.9 * (1 - t)})`;
+      ctx.lineWidth = 4 * (1 - t * 0.5);
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, 26 + t * 125, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Subtle aim reticle while playing
     if (mode === "playing") {
