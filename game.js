@@ -331,7 +331,7 @@
     screenShake = Math.max(screenShake, 6);
     sfx.waveClear();
 
-    const radius = 145;
+    const radius = selectedLevel === 3 ? 130 : 145;
     spawnParticles(player.x, player.y, 20, "#72efdd", 210, 0.45);
     addPopup(player.x, player.y - 26, "PULSE!", "#72efdd");
 
@@ -606,23 +606,41 @@
 
     if (mouse.down) shootFire(mouse.x, mouse.y);
 
-    // Occasional falling parabolic arc meteors (higher rate on levels 2 & 3)
+    // Occasional falling parabolic arc meteors (staggered pairs on Level 3 twin eggs)
     meteorTimer -= dt;
     if (meteorTimer <= 0 && (selectedLevel >= 2 || wave >= 3)) {
-      const targetEgg = eggs[Math.floor(Math.random() * eggs.length)];
-      const startX = 80 + Math.random() * (W - 160);
-      const flightTime = 1.9;
-      hazards.push({
-        pattern: "arc",
-        x: startX,
-        y: -16,
-        vx: (targetEgg.x - startX) / flightTime,
-        vy: 30,
-        ay: 240,
-        r: 10,
-        life: 5,
-        phase: 0
-      });
+      if (selectedLevel === 3 && eggs.length === 2 && Math.random() < 0.55) {
+        eggs.forEach((targetEgg, idx) => {
+          const startX = targetEgg.x + (Math.random() - 0.5) * 180;
+          const flightTime = 1.7 + idx * 0.65;
+          hazards.push({
+            pattern: "arc",
+            x: Math.max(40, Math.min(W - 40, startX)),
+            y: -16 - idx * 42,
+            vx: (targetEgg.x - startX) / flightTime,
+            vy: 30,
+            ay: 240,
+            r: 10,
+            life: 6,
+            phase: 0
+          });
+        });
+      } else {
+        const targetEgg = eggs[Math.floor(Math.random() * eggs.length)];
+        const startX = 80 + Math.random() * (W - 160);
+        const flightTime = 1.9;
+        hazards.push({
+          pattern: "arc",
+          x: startX,
+          y: -16,
+          vx: (targetEgg.x - startX) / flightTime,
+          vy: 30,
+          ay: 240,
+          r: 10,
+          life: 5,
+          phase: 0
+        });
+      }
       meteorTimer = Math.max(1.8, (selectedLevel === 1 ? 6.5 : selectedLevel === 2 ? 4.2 : 2.9) - wave * 0.12);
     }
 
@@ -668,9 +686,16 @@
 
       // Player intercepts/blocks hazard orb!
       if (Math.hypot(h.x - player.x, h.y - player.y) < h.r + player.r + 4) {
-        spawnParticles(h.x, h.y, 10, "#72efdd", 130, 0.35);
-        addPopup(h.x, h.y - 10, "BLOCKED!", "#72efdd");
+        score += 75;
+        player.pulseCooldown = Math.max(0, player.pulseCooldown - 0.6);
+        if (score > highScore) {
+          highScore = score;
+          localStorage.setItem(HIGH_SCORE_KEY, String(highScore));
+        }
+        spawnParticles(h.x, h.y, 12, "#72efdd", 140, 0.35);
+        addPopup(h.x, h.y - 12, "BLOCK +75!", "#72efdd");
         sfx.hit();
+        updateHUD();
         hazards.splice(i, 1);
         continue;
       }
