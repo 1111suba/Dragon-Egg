@@ -456,9 +456,11 @@
     if (isHidden) {
       instructionsPanel.removeAttribute("hidden");
       instructionsBtn.setAttribute("aria-expanded", "true");
+      instructionsBtn.textContent = "HIDE GUIDE";
     } else {
       instructionsPanel.setAttribute("hidden", "");
       instructionsBtn.setAttribute("aria-expanded", "false");
+      instructionsBtn.textContent = "INSTRUCTIONS";
     }
   });
   for (const btn of levelBtns) {

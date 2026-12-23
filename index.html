@@ -76,10 +76,10 @@
 
           <div class="menu-actions">
             <button id="startBtn" class="primary-btn" type="button">PLAY</button>
-            <button id="instructionsBtn" class="secondary-btn" type="button" aria-expanded="false">INSTRUCTIONS</button>
+            <button id="instructionsBtn" class="secondary-btn" type="button" aria-expanded="true">HIDE GUIDE</button>
           </div>
 
-          <div id="instructionsPanel" class="instructions-panel" hidden>
+          <div id="instructionsPanel" class="instructions-panel">
             <div class="controls-grid">
               <span><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> Move</span>
               <span><kbd>W</kbd> / <kbd>↑</kbd> / <kbd>Space</kbd> Flap &amp; Jump</span>
@@ -89,8 +89,9 @@
               <span><kbd>M</kbd> Mute</span>
             </div>
             <p class="tip-text">
-              Protect the egg in the nest. Collect <strong>Golden Embers</strong> to heal the egg and
-              <strong>Sun Crystals</strong> for a temporary shield &amp; rapid fire.
+              <strong>Goal:</strong> Keep the Dragon Egg safe until it hatches!<br />
+              Shoot enemies with fire, use <strong>Repel Pulse</strong> to push them back, and
+              stand in front of the egg to <strong>block</strong> incoming ember orbs.
             </p>
           </div>
         </div>
@@ -131,6 +132,14 @@
         </div>
       </div>
     </main>
+
+    <footer class="quick-guide" aria-label="Quick controls">
+      <span><kbd>A/D</kbd> Move</span>
+      <span><kbd>Space</kbd> Flap</span>
+      <span><kbd>Click/F</kbd> Fire</span>
+      <span><kbd>E/Shift</kbd> Repel Pulse</span>
+      <span><strong>Tip:</strong> Stand in front of the egg to block orbs!</span>
+    </footer>
   </div>
 
   <script src="game.js"></script>
