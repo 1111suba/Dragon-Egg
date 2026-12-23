@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dragon Egg</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="hud-bar">
+      <div class="hud-group">
+        <div class="hud-pill">
+          <span class="hud-label">SCORE</span>
+          <span id="scoreVal" class="hud-value">0</span>
+        </div>
+        <div class="hud-pill">
+          <span class="hud-label">BEST</span>
+          <span id="bestVal" class="hud-value">0</span>
+        </div>
+        <div class="hud-pill">
+          <span class="hud-label">WAVE</span>
+          <span id="waveVal" class="hud-value">1</span>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <div class="hud-pill egg-pill">
+          <span class="hud-label">EGG</span>
+          <div class="bar-track">
+            <div id="eggBar" class="bar-fill egg-fill"></div>
+          </div>
+        </div>
+        <button id="muteBtn" class="icon-btn" type="button" title="Toggle Sound (M)">🔊</button>
+        <button id="pauseBtn" class="icon-btn" type="button" title="Pause (P)">⏸</button>
+      </div>
+    </header>
+
+    <main class="canvas-wrap">
+      <canvas id="gameCanvas" width="960" height="540" aria-label="Dragon Egg 2D Game"></canvas>
+
+      <div id="startOverlay" class="overlay visible">
+        <div class="overlay-card">
+          <div class="egg-emblem" aria-hidden="true"></div>
+          <h1>DRAGON EGG</h1>
+          <p class="subtitle">Guard the volcanic nest from goblins, bats, and imps.</p>
+          <div class="controls-grid">
+            <span><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> Move</span>
+            <span><kbd>W</kbd> / <kbd>↑</kbd> / <kbd>Space</kbd> Flap &amp; Jump</span>
+            <span><kbd>Click</kbd> / <kbd>F</kbd> / <kbd>J</kbd> Breathe Fire</span>
+            <span><kbd>P</kbd> Pause &nbsp; <kbd>M</kbd> Mute</span>
+          </div>
+          <button id="startBtn" class="primary-btn" type="button">PLAY</button>
+        </div>
+      </div>
+
+      <div id="pauseOverlay" class="overlay">
+        <div class="overlay-card compact">
+          <h2>PAUSED</h2>
+          <p class="subtitle">Press <kbd>P</kbd> or click resume to keep guarding.</p>
+          <button id="resumeBtn" class="primary-btn" type="button">RESUME</button>
+        </div>
+      </div>
+
+      <div id="gameOverOverlay" class="overlay">
+        <div class="overlay-card">
+          <h2>THE EGG SHATTERED</h2>
+          <div class="stats-row">
+            <div class="stat-box">
+              <span class="stat-label">SCORE</span>
+              <span id="finalScore" class="stat-num">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">WAVE</span>
+              <span id="finalWave" class="stat-num">1</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">BEST</span>
+              <span id="finalBest" class="stat-num">0</span>
+            </div>
+          </div>
+          <button id="restartBtn" class="primary-btn" type="button">PLAY AGAIN</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,985 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const W = canvas.width;
+  const H = canvas.height;
+  const GROUND_Y = H - 56;
+  const GRAVITY = 1280;
+
+  // DOM refs
+  const scoreVal = document.getElementById("scoreVal");
+  const bestVal = document.getElementById("bestVal");
+  const waveVal = document.getElementById("waveVal");
+  const eggBar = document.getElementById("eggBar");
+  const muteBtn = document.getElementById("muteBtn");
+  const pauseBtn = document.getElementById("pauseBtn");
+  const startOverlay = document.getElementById("startOverlay");
+  const pauseOverlay = document.getElementById("pauseOverlay");
+  const gameOverOverlay = document.getElementById("gameOverOverlay");
+  const startBtn = document.getElementById("startBtn");
+  const resumeBtn = document.getElementById("resumeBtn");
+  const restartBtn = document.getElementById("restartBtn");
+  const finalScore = document.getElementById("finalScore");
+  const finalWave = document.getElementById("finalWave");
+  const finalBest = document.getElementById("finalBest");
+
+  const HIGH_SCORE_KEY = "dragon_egg_high_score_v1";
+
+  // Simple Web Audio SFX
+  class SoundFX {
+    constructor() {
+      this.ctx = null;
+      this.muted = false;
+    }
+
+    ensure() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) this.ctx = new AC();
+      }
+      if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
+    }
+
+    tone(freqStart, freqEnd, duration, type = "sine", volume = 0.08) {
+      if (this.muted) return;
+      this.ensure();
+      if (!this.ctx) return;
+
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    flap() { this.tone(220, 380, 0.09, "triangle", 0.05); }
+    fire() { this.tone(520, 140, 0.14, "sawtooth", 0.06); }
+    hit() { this.tone(300, 90, 0.1, "square", 0.05); }
+    eggHit() { this.tone(180, 60, 0.22, "sawtooth", 0.1); }
+    pickup() { this.tone(660, 990, 0.14, "triangle", 0.07); }
+    waveClear() {
+      this.tone(440, 554, 0.12, "triangle", 0.07);
+      setTimeout(() => this.tone(554, 659, 0.14, "triangle", 0.07), 90);
+      setTimeout(() => this.tone(659, 880, 0.22, "triangle", 0.08), 180);
+    }
+    gameOver() {
+      this.tone(280, 160, 0.22, "sawtooth", 0.09);
+      setTimeout(() => this.tone(160, 65, 0.42, "sawtooth", 0.1), 190);
+    }
+  }
+
+  const sfx = new SoundFX();
+
+  // Platforms (single-screen arena)
+  const platforms = [
+    { x: 110, y: 382, w: 185, h: 18 },
+    { x: W - 295, y: 382, w: 185, h: 18 },
+    { x: 240, y: 270, w: 165, h: 18 },
+    { x: W - 405, y: 270, w: 165, h: 18 }
+  ];
+
+  // Background stars
+  const stars = Array.from({ length: 42 }, (_, i) => ({
+    x: (i * 197 + 43) % W,
+    y: (i * 89 + 21) % 240,
+    r: (i % 3) * 0.65 + 0.7,
+    phase: i * 0.8
+  }));
+
+  // Input state
+  const keys = new Set();
+  const mouse = { x: W / 2 + 120, y: GROUND_Y - 40, down: false };
+
+  // Game state
+  let mode = "start"; // "start" | "playing" | "paused" | "gameover"
+  let score = 0;
+  let highScore = Number(localStorage.getItem(HIGH_SCORE_KEY) || 0);
+  let wave = 1;
+  let waveKills = 0;
+  let waveTarget = 6;
+  let spawnTimer = 0;
+  let waveBannerTimer = 0;
+  let screenShake = 0;
+  let time = 0;
+
+  let egg;
+  let player;
+  let enemies;
+  let fireballs;
+  let pickups;
+  let particles;
+  let popups;
+
+  function resetState() {
+    score = 0;
+    wave = 1;
+    waveKills = 0;
+    waveTarget = 6;
+    spawnTimer = 0.8;
+    waveBannerTimer = 1.6;
+    screenShake = 0;
+
+    egg = {
+      x: W / 2,
+      y: GROUND_Y - 28,
+      r: 26,
+      hp: 100,
+      maxHp: 100,
+      hitFlash: 0,
+      wobble: 0
+    };
+
+    player = {
+      x: W / 2 - 90,
+      y: GROUND_Y - 24,
+      vx: 0,
+      vy: 0,
+      r: 20,
+      facing: 1,
+      grounded: false,
+      flapsLeft: 2,
+      fireCooldown: 0,
+      shieldTimer: 0,
+      wingPhase: 0
+    };
+
+    enemies = [];
+    fireballs = [];
+    pickups = [];
+    particles = [];
+    popups = [];
+    updateHUD();
+  }
+
+  function updateHUD() {
+    scoreVal.textContent = String(score);
+    bestVal.textContent = String(highScore);
+    waveVal.textContent = String(wave);
+    const pct = Math.max(0, Math.min(100, (egg.hp / egg.maxHp) * 100));
+    eggBar.style.width = `${pct}%`;
+    if (pct < 35) {
+      eggBar.style.background = "linear-gradient(90deg, #ff2e4c, #ff6b4a)";
+    } else if (pct < 65) {
+      eggBar.style.background = "linear-gradient(90deg, #ff6b35, #ffb703)";
+    } else {
+      eggBar.style.background = "linear-gradient(90deg, #ff8c32, #ffd166)";
+    }
+  }
+
+  function addPopup(x, y, text, color = "#ffd166") {
+    popups.push({ x, y, text, color, life: 0.85, maxLife: 0.85 });
+  }
+
+  function spawnParticles(x, y, count, color, speed = 150, life = 0.5) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = speed * (0.35 + Math.random() * 0.75);
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s - 40,
+        r: 2 + Math.random() * 3.5,
+        color,
+        life: life * (0.65 + Math.random() * 0.5),
+        maxLife: life
+      });
+    }
+  }
+
+  function spawnEnemy() {
+    const roll = Math.random();
+    const fromLeft = Math.random() < 0.5;
+    const side = fromLeft ? -1 : 1;
+
+    if (roll < 0.48) {
+      // Goblin walker
+      enemies.push({
+        type: "goblin",
+        x: fromLeft ? -24 : W + 24,
+        y: GROUND_Y - 18,
+        vx: 0,
+        vy: 0,
+        r: 17,
+        hp: 1 + Math.floor((wave - 1) / 3),
+        speed: 62 + wave * 6 + Math.random() * 14,
+        damage: 14,
+        score: 100,
+        hitFlash: 0,
+        phase: Math.random() * 6
+      });
+    } else if (roll < 0.8) {
+      // Shadow Bat swooper
+      enemies.push({
+        type: "bat",
+        x: fromLeft ? -24 : W + 24,
+        y: 90 + Math.random() * 170,
+        vx: 0,
+        vy: 0,
+        r: 15,
+        hp: 1,
+        speed: 78 + wave * 7 + Math.random() * 18,
+        damage: 10,
+        score: 140,
+        hitFlash: 0,
+        phase: Math.random() * 6
+      });
+    } else {
+      // Fire Imp hopper
+      enemies.push({
+        type: "imp",
+        x: fromLeft ? -24 : W + 24,
+        y: 230 + Math.random() * 120,
+        vx: -side * (55 + wave * 4),
+        vy: 0,
+        r: 18,
+        hp: 2 + Math.floor((wave - 1) / 4),
+        speed: 54 + wave * 5,
+        damage: 18,
+        score: 200,
+        hitFlash: 0,
+        hopTimer: 0.7 + Math.random() * 0.7,
+        phase: Math.random() * 6
+      });
+    }
+  }
+
+  function shootFire(targetX, targetY) {
+    if (player.fireCooldown > 0) return;
+    const rapid = player.shieldTimer > 0;
+    player.fireCooldown = rapid ? 0.14 : 0.24;
+
+    const dx = targetX - player.x;
+    const dy = targetY - player.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    player.facing = ux >= 0 ? 1 : -1;
+
+    const speed = 560;
+    fireballs.push({
+      x: player.x + ux * 18,
+      y: player.y + uy * 18 - 2,
+      vx: ux * speed,
+      vy: uy * speed,
+      r: rapid ? 10 : 8,
+      life: 1.05,
+      damage: 1
+    });
+
+    spawnParticles(player.x + ux * 20, player.y + uy * 16, 5, "#ffb703", 90, 0.25);
+    sfx.fire();
+  }
+
+  function setMode(next) {
+    mode = next;
+    startOverlay.classList.toggle("visible", mode === "start");
+    pauseOverlay.classList.toggle("visible", mode === "paused");
+    gameOverOverlay.classList.toggle("visible", mode === "gameover");
+  }
+
+  function startGame() {
+    sfx.ensure();
+    resetState();
+    setMode("playing");
+  }
+
+  function togglePause() {
+    if (mode === "playing") setMode("paused");
+    else if (mode === "paused") setMode("playing");
+  }
+
+  function triggerGameOver() {
+    if (score > highScore) {
+      highScore = score;
+      localStorage.setItem(HIGH_SCORE_KEY, String(highScore));
+    }
+    finalScore.textContent = String(score);
+    finalWave.textContent = String(wave);
+    finalBest.textContent = String(highScore);
+    updateHUD();
+    spawnParticles(egg.x, egg.y, 40, "#ff9f1c", 240, 0.9);
+    spawnParticles(egg.x, egg.y, 24, "#fff2b2", 180, 0.7);
+    screenShake = 16;
+    sfx.gameOver();
+    setMode("gameover");
+  }
+
+  // Input listeners
+  window.addEventListener("keydown", (e) => {
+    const code = e.code;
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)) {
+      e.preventDefault();
+    }
+
+    if (code === "KeyM") {
+      sfx.muted = !sfx.muted;
+      muteBtn.textContent = sfx.muted ? "🔇" : "🔊";
+      return;
+    }
+
+    if (code === "KeyP" && (mode === "playing" || mode === "paused")) {
+      togglePause();
+      return;
+    }
+
+    if (code === "KeyR" && mode === "gameover") {
+      startGame();
+      return;
+    }
+
+    if ((code === "Space" || code === "KeyW" || code === "ArrowUp") && mode === "playing" && !keys.has(code)) {
+      if (player.grounded || player.flapsLeft > 0) {
+        player.vy = player.grounded ? -510 : -440;
+        if (!player.grounded) player.flapsLeft -= 1;
+        player.grounded = false;
+        spawnParticles(player.x, player.y + 14, 5, "#ff8c32", 80, 0.25);
+        sfx.flap();
+      }
+    }
+
+    if ((code === "KeyF" || code === "KeyJ") && mode === "playing") {
+      shootFire(player.x + player.facing * 200, player.y);
+    }
+
+    keys.add(code);
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+  });
+
+  function updateMousePos(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = ((clientX - rect.left) / rect.width) * W;
+    mouse.y = ((clientY - rect.top) / rect.height) * H;
+  }
+
+  canvas.addEventListener("mousemove", (e) => updateMousePos(e.clientX, e.clientY));
+  canvas.addEventListener("mousedown", (e) => {
+    updateMousePos(e.clientX, e.clientY);
+    mouse.down = true;
+    if (mode === "playing") shootFire(mouse.x, mouse.y);
+  });
+  window.addEventListener("mouseup", () => { mouse.down = false; });
+
+  startBtn.addEventListener("click", startGame);
+  resumeBtn.addEventListener("click", togglePause);
+  restartBtn.addEventListener("click", startGame);
+  pauseBtn.addEventListener("click", togglePause);
+  muteBtn.addEventListener("click", () => {
+    sfx.muted = !sfx.muted;
+    muteBtn.textContent = sfx.muted ? "🔇" : "🔊";
+  });
+
+  // Update loop
+  function update(dt) {
+    time += dt;
+    if (mode !== "playing") return;
+
+    if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 36);
+    if (waveBannerTimer > 0) waveBannerTimer -= dt;
+    if (egg.hitFlash > 0) egg.hitFlash -= dt;
+    if (egg.wobble > 0) egg.wobble = Math.max(0, egg.wobble - dt * 4);
+
+    // Player movement
+    const left = keys.has("KeyA") || keys.has("ArrowLeft");
+    const right = keys.has("KeyD") || keys.has("ArrowRight");
+    const accel = 2200;
+    const maxSpeed = 330;
+
+    if (left) {
+      player.vx -= accel * dt;
+      player.facing = -1;
+    } else if (right) {
+      player.vx += accel * dt;
+      player.facing = 1;
+    } else {
+      player.vx *= Math.pow(0.001, dt);
+    }
+    player.vx = Math.max(-maxSpeed, Math.min(maxSpeed, player.vx));
+
+    const prevBottom = player.y + player.r;
+    player.vy += GRAVITY * dt;
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+
+    // Keep inside screen
+    if (player.x < player.r + 6) { player.x = player.r + 6; player.vx = 0; }
+    if (player.x > W - player.r - 6) { player.x = W - player.r - 6; player.vx = 0; }
+    if (player.y < player.r + 6) { player.y = player.r + 6; player.vy = Math.max(0, player.vy); }
+
+    player.grounded = false;
+    // Platform collisions (one-way from above)
+    if (player.vy >= 0) {
+      for (const p of platforms) {
+        if (
+          player.x > p.x - 10 &&
+          player.x < p.x + p.w + 10 &&
+          prevBottom <= p.y + 8 &&
+          player.y + player.r >= p.y
+        ) {
+          player.y = p.y - player.r;
+          player.vy = 0;
+          player.grounded = true;
+          player.flapsLeft = 2;
+        }
+      }
+    }
+
+    // Ground collision
+    if (player.y + player.r >= GROUND_Y) {
+      player.y = GROUND_Y - player.r;
+      player.vy = 0;
+      player.grounded = true;
+      player.flapsLeft = 2;
+    }
+
+    player.fireCooldown = Math.max(0, player.fireCooldown - dt);
+    player.shieldTimer = Math.max(0, player.shieldTimer - dt);
+    player.wingPhase += dt * (player.grounded ? 6 : 16);
+
+    if (mouse.down) shootFire(mouse.x, mouse.y);
+
+    // Spawn enemies
+    spawnTimer -= dt;
+    if (spawnTimer <= 0 && enemies.length < 4 + wave * 2) {
+      spawnEnemy();
+      spawnTimer = Math.max(0.42, 1.55 - wave * 0.11);
+    }
+
+    // Update fireballs
+    for (let i = fireballs.length - 1; i >= 0; i--) {
+      const f = fireballs[i];
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      f.life -= dt;
+      if (Math.random() < 0.55) {
+        particles.push({
+          x: f.x,
+          y: f.y,
+          vx: (Math.random() - 0.5) * 40,
+          vy: (Math.random() - 0.5) * 40,
+          r: 2 + Math.random() * 2,
+          color: "#ff9f1c",
+          life: 0.18,
+          maxLife: 0.18
+        });
+      }
+      if (f.life <= 0 || f.x < -30 || f.x > W + 30 || f.y < -30 || f.y > GROUND_Y + 6) {
+        fireballs.splice(i, 1);
+      }
+    }
+
+    // Update enemies
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      e.phase += dt * 7;
+      if (e.hitFlash > 0) e.hitFlash -= dt;
+
+      const dx = egg.x - e.x;
+      const dy = egg.y - e.y;
+      const dist = Math.hypot(dx, dy) || 1;
+
+      if (e.type === "goblin") {
+        e.vx = Math.sign(dx) * e.speed;
+        e.x += e.vx * dt;
+        e.y = GROUND_Y - e.r - Math.abs(Math.sin(e.phase)) * 6;
+      } else if (e.type === "bat") {
+        e.x += (dx / dist) * e.speed * dt;
+        e.y += (dy / dist) * e.speed * dt + Math.sin(e.phase * 1.4) * 38 * dt;
+      } else {
+        e.vx = Math.sign(dx) * e.speed;
+        e.vy += GRAVITY * 0.72 * dt;
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        e.hopTimer -= dt;
+        if (e.y + e.r >= GROUND_Y) {
+          e.y = GROUND_Y - e.r;
+          e.vy = e.hopTimer <= 0 ? -340 : 0;
+          if (e.hopTimer <= 0) e.hopTimer = 0.8 + Math.random() * 0.6;
+        }
+      }
+
+      // Check fireball hits
+      let killed = false;
+      for (let j = fireballs.length - 1; j >= 0; j--) {
+        const f = fireballs[j];
+        if (Math.hypot(f.x - e.x, f.y - e.y) < f.r + e.r) {
+          fireballs.splice(j, 1);
+          e.hp -= f.damage;
+          e.hitFlash = 0.12;
+          spawnParticles(e.x, e.y, 7, "#ff8c32", 140, 0.35);
+          sfx.hit();
+
+          if (e.hp <= 0) {
+            killed = true;
+            score += e.score;
+            if (score > highScore) {
+              highScore = score;
+              localStorage.setItem(HIGH_SCORE_KEY, String(highScore));
+            }
+            addPopup(e.x, e.y - 12, `+${e.score}`);
+            spawnParticles(e.x, e.y, 16, e.type === "bat" ? "#c77dff" : "#ff6b35", 190, 0.5);
+
+            // Chance to drop pickup
+            if (Math.random() < 0.22) {
+              pickups.push({
+                type: Math.random() < 0.65 ? "ember" : "crystal",
+                x: e.x,
+                y: e.y - 8,
+                vy: -150,
+                r: 11,
+                life: 8
+              });
+            }
+
+            waveKills += 1;
+            if (waveKills >= waveTarget) {
+              wave += 1;
+              waveKills = 0;
+              waveTarget = 6 + wave * 2;
+              waveBannerTimer = 1.9;
+              egg.hp = Math.min(egg.maxHp, egg.hp + 10);
+              addPopup(egg.x, egg.y - 54, `WAVE ${wave}!`, "#72efdd");
+              sfx.waveClear();
+            }
+            updateHUD();
+            break;
+          }
+        }
+      }
+
+      if (killed) {
+        enemies.splice(i, 1);
+        continue;
+      }
+
+      // Check egg hit
+      if (Math.hypot(egg.x - e.x, egg.y - e.y) < egg.r + e.r - 4) {
+        if (player.shieldTimer <= 0) {
+          egg.hp -= e.damage;
+          egg.hitFlash = 0.25;
+          egg.wobble = 1;
+          screenShake = 9;
+          spawnParticles(egg.x, egg.y, 14, "#ff4d5a", 180, 0.45);
+          addPopup(egg.x, egg.y - 40, `-${e.damage}`, "#ff4d5a");
+          sfx.eggHit();
+        } else {
+          spawnParticles(e.x, e.y, 10, "#72efdd", 140, 0.35);
+          sfx.hit();
+        }
+        enemies.splice(i, 1);
+        updateHUD();
+        if (egg.hp <= 0) {
+          egg.hp = 0;
+          updateHUD();
+          triggerGameOver();
+          return;
+        }
+      }
+    }
+
+    // Update pickups
+    for (let i = pickups.length - 1; i >= 0; i--) {
+      const p = pickups[i];
+      p.life -= dt;
+      p.vy += GRAVITY * 0.55 * dt;
+      p.y += p.vy * dt;
+      if (p.y + p.r >= GROUND_Y) {
+        p.y = GROUND_Y - p.r;
+        p.vy = 0;
+      }
+      if (Math.hypot(player.x - p.x, player.y - p.y) < player.r + p.r + 6) {
+        if (p.type === "ember") {
+          egg.hp = Math.min(egg.maxHp, egg.hp + 15);
+          score += 50;
+          addPopup(p.x, p.y - 10, "+15 EGG", "#ffd166");
+        } else {
+          player.shieldTimer = 5.5;
+          addPopup(p.x, p.y - 10, "SUN SHIELD!", "#72efdd");
+        }
+        spawnParticles(p.x, p.y, 12, p.type === "ember" ? "#ffd166" : "#72efdd", 140, 0.4);
+        sfx.pickup();
+        pickups.splice(i, 1);
+        updateHUD();
+      } else if (p.life <= 0) {
+        pickups.splice(i, 1);
+      }
+    }
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += 260 * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+
+    // Update popups
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const pop = popups[i];
+      pop.y -= 42 * dt;
+      pop.life -= dt;
+      if (pop.life <= 0) popups.splice(i, 1);
+    }
+  }
+
+  // Rendering
+  function drawBackground() {
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, "#140b1d");
+    sky.addColorStop(0.55, "#2a132c");
+    sky.addColorStop(1, "#4a1b1d");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // Stars
+    for (const s of stars) {
+      const alpha = 0.35 + Math.sin(time * 2 + s.phase) * 0.25;
+      ctx.fillStyle = `rgba(255, 240, 210, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Distant volcanic ridges
+    ctx.fillStyle = "#220f24";
+    ctx.beginPath();
+    ctx.moveTo(0, GROUND_Y);
+    ctx.lineTo(130, 310);
+    ctx.lineTo(270, 405);
+    ctx.lineTo(440, 285);
+    ctx.lineTo(540, 285);
+    ctx.lineTo(690, 405);
+    ctx.lineTo(820, 300);
+    ctx.lineTo(W, GROUND_Y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle magma glow behind egg
+    const glow = ctx.createRadialGradient(W / 2, GROUND_Y - 24, 18, W / 2, GROUND_Y - 24, 190);
+    glow.addColorStop(0, "rgba(255, 145, 50, 0.28)");
+    glow.addColorStop(1, "rgba(255, 145, 50, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, GROUND_Y - 220, W, 240);
+
+    // Ground stone
+    ctx.fillStyle = "#2c1a24";
+    ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+    ctx.fillStyle = "#ff6d2e";
+    ctx.globalAlpha = 0.22;
+    ctx.fillRect(0, GROUND_Y, W, 3);
+    ctx.globalAlpha = 1;
+
+    // Lava cracks along bottom
+    ctx.fillStyle = "#ff5a1f";
+    ctx.fillRect(0, H - 10, W, 10);
+    ctx.fillStyle = "#ffb703";
+    for (let x = 20; x < W; x += 90) {
+      const w = 36 + Math.sin(time * 2 + x) * 10;
+      ctx.fillRect(x, H - 8, w, 4);
+    }
+
+    // Platforms
+    for (const p of platforms) {
+      ctx.fillStyle = "#3c2331";
+      ctx.beginPath();
+      ctx.roundRect(p.x, p.y, p.w, p.h, 8);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255, 175, 95, 0.35)";
+      ctx.fillRect(p.x + 8, p.y, p.w - 16, 3);
+    }
+  }
+
+  function drawEgg() {
+    // Nest
+    ctx.fillStyle = "#4d2c1f";
+    ctx.beginPath();
+    ctx.ellipse(egg.x, GROUND_Y - 4, 46, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#7a492e";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(egg.x, egg.y);
+    const rot = Math.sin(time * 28) * egg.wobble * 0.16;
+    ctx.rotate(rot);
+
+    // Pulse aura
+    const pulse = 1 + Math.sin(time * 4) * 0.05;
+    const aura = ctx.createRadialGradient(0, 0, 12, 0, 0, 44 * pulse);
+    aura.addColorStop(0, "rgba(255, 200, 90, 0.45)");
+    aura.addColorStop(1, "rgba(255, 120, 40, 0)");
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, 44 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Shield ring if active
+    if (player.shieldTimer > 0) {
+      ctx.strokeStyle = "rgba(114, 239, 221, 0.85)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 40, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Egg shell
+    const grad = ctx.createRadialGradient(-8, -12, 4, 0, 2, 32);
+    if (egg.hitFlash > 0) {
+      grad.addColorStop(0, "#ffffff");
+      grad.addColorStop(1, "#ff4d5a");
+    } else {
+      grad.addColorStop(0, "#fff5c2");
+      grad.addColorStop(0.55, "#ff9933");
+      grad.addColorStop(1, "#a8242e");
+    }
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(0, -30);
+    ctx.bezierCurveTo(22, -26, 26, 12, 16, 24);
+    ctx.quadraticCurveTo(0, 32, -16, 24);
+    ctx.bezierCurveTo(-26, 12, -22, -26, 0, -30);
+    ctx.fill();
+
+    // Cracks based on HP
+    const hpRatio = egg.hp / egg.maxHp;
+    if (hpRatio < 0.75) {
+      ctx.strokeStyle = "#3a0e16";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-6, -10);
+      ctx.lineTo(1, -2);
+      ctx.lineTo(-4, 7);
+      ctx.stroke();
+    }
+    if (hpRatio < 0.4) {
+      ctx.beginPath();
+      ctx.moveTo(8, -12);
+      ctx.lineTo(3, 0);
+      ctx.lineTo(11, 10);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawPlayer() {
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.scale(player.facing, 1);
+
+    const wingY = Math.sin(player.wingPhase) * 9;
+
+    // Wing
+    ctx.fillStyle = "#c73e1d";
+    ctx.beginPath();
+    ctx.moveTo(-4, -2);
+    ctx.lineTo(-22, -14 + wingY);
+    ctx.lineTo(-14, 6 + wingY * 0.4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Tail
+    ctx.strokeStyle = "#ff7b29";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-12, 8);
+    ctx.quadraticCurveTo(-24, 12, -28, 4);
+    ctx.stroke();
+
+    // Body
+    ctx.fillStyle = player.shieldTimer > 0 ? "#48cae4" : "#ff6b35";
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Belly
+    ctx.fillStyle = "#ffd166";
+    ctx.beginPath();
+    ctx.ellipse(4, 5, 9, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Horn
+    ctx.fillStyle = "#ffe8a3";
+    ctx.beginPath();
+    ctx.moveTo(-2, -15);
+    ctx.lineTo(-8, -26);
+    ctx.lineTo(4, -16);
+    ctx.closePath();
+    ctx.fill();
+
+    // Eye
+    ctx.fillStyle = "#1b0d17";
+    ctx.beginPath();
+    ctx.arc(8, -5, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(9, -6, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawEnemy(e) {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+
+    if (e.type === "goblin") {
+      ctx.fillStyle = e.hitFlash > 0 ? "#fff" : "#5cb85c";
+      ctx.beginPath();
+      ctx.arc(0, 0, e.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#2b1b17";
+      ctx.fillRect(-10, -4, 20, 6);
+      ctx.fillStyle = "#ff4d5a";
+      ctx.beginPath();
+      ctx.arc(-5, -2, 2.2, 0, Math.PI * 2);
+      ctx.arc(5, -2, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (e.type === "bat") {
+      const flap = Math.sin(e.phase * 2) * 10;
+      ctx.fillStyle = e.hitFlash > 0 ? "#fff" : "#7b2cbf";
+      ctx.beginPath();
+      ctx.moveTo(0, -4);
+      ctx.lineTo(-22, -10 + flap);
+      ctx.lineTo(-10, 6);
+      ctx.lineTo(0, 4);
+      ctx.lineTo(10, 6);
+      ctx.lineTo(22, -10 + flap);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#ffd166";
+      ctx.beginPath();
+      ctx.arc(-4, -2, 2, 0, Math.PI * 2);
+      ctx.arc(4, -2, 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = e.hitFlash > 0 ? "#fff" : "#e63946";
+      ctx.beginPath();
+      ctx.arc(0, 0, e.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffd166";
+      ctx.beginPath();
+      ctx.moveTo(-10, -12);
+      ctx.lineTo(-14, -24);
+      ctx.lineTo(-4, -14);
+      ctx.moveTo(10, -12);
+      ctx.lineTo(14, -24);
+      ctx.lineTo(4, -14);
+      ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.arc(-5, -3, 2.5, 0, Math.PI * 2);
+      ctx.arc(5, -3, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.save();
+    if (screenShake > 0) {
+      ctx.translate(
+        (Math.random() - 0.5) * screenShake,
+        (Math.random() - 0.5) * screenShake
+      );
+    }
+
+    drawBackground();
+    drawEgg();
+
+    // Pickups
+    for (const p of pickups) {
+      const bob = Math.sin(time * 6 + p.x) * 3;
+      ctx.fillStyle = p.type === "ember" ? "#ffd166" : "#72efdd";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y + bob, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Fireballs
+    for (const f of fireballs) {
+      const g = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, f.r * 1.4);
+      g.addColorStop(0, "#fff8d6");
+      g.addColorStop(0.55, "#ff9933");
+      g.addColorStop(1, "rgba(255, 60, 0, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Enemies
+    for (const e of enemies) drawEnemy(e);
+
+    // Player
+    drawPlayer();
+
+    // Particles
+    for (const pt of particles) {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Floating popups
+    ctx.font = "800 15px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    for (const pop of popups) {
+      ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+      ctx.fillStyle = pop.color;
+      ctx.fillText(pop.text, pop.x, pop.y);
+    }
+    ctx.globalAlpha = 1;
+
+    // Wave banner
+    if (waveBannerTimer > 0 && mode === "playing") {
+      ctx.globalAlpha = Math.min(1, waveBannerTimer);
+      ctx.font = "800 32px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = "#ffd166";
+      ctx.textAlign = "center";
+      ctx.fillText(`WAVE ${wave}`, W / 2, 118);
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.restore();
+  }
+
+  // Main loop
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  resetState();
+  requestAnimationFrame(loop);
+})();
