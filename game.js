@@ -127,6 +127,7 @@
   let waveKills = 0;
   let waveTarget = 6;
   let spawnTimer = 0;
+  let meteorTimer = 3.2;
   let waveBannerTimer = 0;
   let screenShake = 0;
   let time = 0;
@@ -148,6 +149,7 @@
     waveKills = 0;
     waveTarget = 6 + (wave - 1) * 2;
     spawnTimer = 0.8 * cfg.spawnMul;
+    meteorTimer = selectedLevel === 1 ? 7.5 : selectedLevel === 2 ? 4.2 : 2.8;
     waveBannerTimer = 1.6;
     screenShake = 0;
 
@@ -604,12 +606,65 @@
 
     if (mouse.down) shootFire(mouse.x, mouse.y);
 
-    // Update incoming hazard orbs (can be blocked by player or shot down)
+    // Occasional falling parabolic arc meteors (higher rate on levels 2 & 3)
+    meteorTimer -= dt;
+    if (meteorTimer <= 0 && (selectedLevel >= 2 || wave >= 3)) {
+      const targetEgg = eggs[Math.floor(Math.random() * eggs.length)];
+      const startX = 80 + Math.random() * (W - 160);
+      const flightTime = 1.9;
+      hazards.push({
+        pattern: "arc",
+        x: startX,
+        y: -16,
+        vx: (targetEgg.x - startX) / flightTime,
+        vy: 30,
+        ay: 240,
+        r: 10,
+        life: 5,
+        phase: 0
+      });
+      meteorTimer = Math.max(1.8, (selectedLevel === 1 ? 6.5 : selectedLevel === 2 ? 4.2 : 2.9) - wave * 0.12);
+    }
+
+    // Update incoming hazard orbs (straight, sine wave, parabolic arc)
     for (let i = hazards.length - 1; i >= 0; i--) {
       const h = hazards[i];
-      h.x += h.vx * dt;
-      h.y += h.vy * dt;
+      h.phase = (h.phase || 0) + dt * 8;
+      if (h.pattern === "wave") {
+        const speed = Math.hypot(h.vx, h.vy) || 1;
+        const nx = -h.vy / speed;
+        const ny = h.vx / speed;
+        h.x += (h.vx + nx * Math.sin(h.phase) * 95) * dt;
+        h.y += (h.vy + ny * Math.sin(h.phase) * 95) * dt;
+      } else if (h.pattern === "arc") {
+        h.vy += (h.ay || 240) * dt;
+        h.x += h.vx * dt;
+        h.y += h.vy * dt;
+      } else {
+        h.x += h.vx * dt;
+        h.y += h.vy * dt;
+      }
       h.life -= dt;
+
+      // Fireball vs Hazard collision (shoot down incoming hazards!)
+      let shotDown = false;
+      for (let j = fireballs.length - 1; j >= 0; j--) {
+        const f = fireballs[j];
+        if (Math.hypot(f.x - h.x, f.y - h.y) < f.r + h.r) {
+          fireballs.splice(j, 1);
+          shotDown = true;
+          score += 40;
+          spawnParticles(h.x, h.y, 10, "#ffd166", 140, 0.35);
+          addPopup(h.x, h.y - 10, "+40", "#ffd166");
+          sfx.hit();
+          updateHUD();
+          break;
+        }
+      }
+      if (shotDown) {
+        hazards.splice(i, 1);
+        continue;
+      }
 
       // Player intercepts/blocks hazard orb!
       if (Math.hypot(h.x - player.x, h.y - player.y) < h.r + player.r + 4) {
@@ -716,18 +771,21 @@
           e.vy = e.hopTimer <= 0 ? -340 : 0;
           if (e.hopTimer <= 0) {
             e.hopTimer = 0.8 + Math.random() * 0.6;
-            // Occasionally lob a glowing hazard orb toward the nearest egg
-            if (Math.random() < 0.45 && Math.abs(e.x - targetEgg.x) > 130) {
+            // Occasionally lob a glowing hazard orb (straight or sine-wave) toward the nearest egg
+            if (Math.random() < 0.48 && Math.abs(e.x - targetEgg.x) > 130) {
               const hdx = targetEgg.x - e.x;
               const hdy = targetEgg.y - e.y;
               const hlen = Math.hypot(hdx, hdy) || 1;
+              const pattern = Math.random() < 0.45 ? "wave" : "straight";
               hazards.push({
+                pattern,
                 x: e.x,
                 y: e.y - 8,
-                vx: (hdx / hlen) * 195,
-                vy: (hdy / hlen) * 195,
+                vx: (hdx / hlen) * 190,
+                vy: (hdy / hlen) * 190,
                 r: 8,
-                life: 4.5
+                life: 4.5,
+                phase: Math.random() * 6
               });
             }
           }
@@ -1280,13 +1338,17 @@
       }
     }
 
-    // Hazard orbs
+    // Hazard orbs (distinct color per movement pattern)
     for (const h of hazards) {
-      ctx.fillStyle = "rgba(255, 77, 90, 0.35)";
+      const isWave = h.pattern === "wave";
+      const isArc = h.pattern === "arc";
+      const auraColor = isArc ? "rgba(255, 140, 50, 0.4)" : isWave ? "rgba(199, 125, 255, 0.4)" : "rgba(255, 77, 90, 0.35)";
+      const coreColor = isArc ? "#ff8c32" : isWave ? "#c77dff" : "#ff4d5a";
+      ctx.fillStyle = auraColor;
       ctx.beginPath();
       ctx.arc(h.x, h.y, h.r + 5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#ff4d5a";
+      ctx.fillStyle = coreColor;
       ctx.strokeStyle = "#ffd166";
       ctx.lineWidth = 2;
       ctx.beginPath();
